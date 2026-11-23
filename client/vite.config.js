@@ -9,16 +9,12 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
       devOptions: {
-<<<<<<< HEAD
-        enabled: true // Permite probar la PWA estando en localhost
-=======
         enabled: true //esto es clave para probarlo con "npm run dev"
       },
       workbox: {
         //esto le indica al service worker q si cae en cualquier ruta offline sirva el index,html
         navigateFallback: '/index.html',
         globPatterns: ['**/*.{js,css,html,png,svg,ico}'],
->>>>>>> f6b8ea9136837cfc5f4342ad5181bcefcd6e813c
       },
       manifest: {
         name: 'EduTech - Plataforma Educativa',
