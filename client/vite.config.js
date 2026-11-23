@@ -9,7 +9,12 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
       devOptions: {
-        enabled: true
+        enabled: true //esto es clave para probarlo con "npm run dev"
+      },
+      workbox: {
+        //esto le indica al service worker q si cae en cualquier ruta offline sirva el index,html
+        navigateFallback: '/index.html',
+        globPatterns: ['**/*.{js,css,html,png,svg,ico}'],
       },
       manifest: {
         name: 'EduTech - Plataforma Educativa',

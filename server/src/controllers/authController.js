@@ -1,10 +1,10 @@
-const db = require('../db');
+const db = require ('../db');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
 // Registrar usuario
 exports.registrar = async (req, res) => {
-  const { nombre, apellido, email, password, rol_id } = req.body;
+  const { nombre, apellido, email, password, rol } = req.body;
 
   try {
     const existe = await db.query('SELECT id FROM usuarios WHERE email = $1', [email]);
@@ -15,10 +15,10 @@ exports.registrar = async (req, res) => {
     const passwordHash = await bcrypt.hash(password, 10);
 
     const query = `
-      INSERT INTO usuarios (nombre, apellido, email, password_hash, rol_id)
-      VALUES ($1, $2, $3, $4, $5) RETURNING id, nombre, apellido, email, rol_id;
+      INSERT INTO usuarios (nombre, apellido, email, password_hash, rol)
+      VALUES ($1, $2, $3, $4, $5) RETURNING id, nombre, apellido, email, rol;
     `;
-    const nuevoUsuario = await db.query(query, [nombre, apellido, email, passwordHash, rol_id]);
+    const nuevoUsuario = await db.query(query, [nombre, apellido, email, passwordHash, rol]);
 
     res.status(201).json({
       mensaje: 'Usuario registrado con éxito',
@@ -60,7 +60,7 @@ exports.login = async (req, res) => {
     }
 
     const token = jwt.sign(
-      { id: usuarioEncontrado.id, rol_id: usuarioEncontrado.rol_id },
+      { id: usuarioEncontrado.id, rol: usuarioEncontrado.rol },
       process.env.JWT_SECRET || 'secreto_super_seguro',
       { expiresIn: '12h' }
     );
@@ -73,7 +73,7 @@ exports.login = async (req, res) => {
         nombre: usuarioEncontrado.nombre,
         apellido: usuarioEncontrado.apellido,
         email: usuarioEncontrado.email,
-        rol_id: usuarioEncontrado.rol_id
+        rol: usuarioEncontrado.rol
       }
     });
 
