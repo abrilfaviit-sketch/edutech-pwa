@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 import { UserCheck, ShieldAlert, School } from 'lucide-react';
 import api from '../services/api';
@@ -6,7 +5,7 @@ import { sincronizarBorradores } from '../services/syncService.js';
 
 export default function Login({ onLoginSuccess }) {
   const [rolSeleccionado, setRolSeleccionado] = useState('preceptor');
-  const [usuarioOEmail, setUsuarioOEmail] = useState('');
+  const [usuarioOEmail, setUsuarioOEmail] = useState ('');
   const [password, setPassword] = useState('');
   const [cargando, setCargando] = useState(false);
   const [mensaje, setMensaje] = useState({ texto: '', tipo: '' });
@@ -42,11 +41,15 @@ export default function Login({ onLoginSuccess }) {
       const rolBD = String(usuario.rol || usuario.rol_id || '').toLowerCase();
       const rolSolapa = rolSeleccionado.toLowerCase();
 
+      console.log("🔍 Usuario obtenido del backend:", usuario);
+      console.log("🔍 Rol en la BD:", rolBD, "| Rol seleccionado en el login:", rolSolapa);
+      
+
       //Mapeo de validación por perfil de la Base de Datos
       const esDirectivoBD = (rolBD === '4' || rolBD === 'directivo' || rolBD === 'directora');
       const esPreceptorBD = (rolBD === '2' || rolBD === 'preceptor');
-      const esProfesorBD = (rolBD === '3' || rolBD === 'profesor');
-      const esAlumnoBD = (rolBD === '1' || rolBD === 'alumno');   
+      const esProfesorBD = (rolBD === '3' || rolBD === 'profesor'); // 3 ES PROFESOR
+      const esAlumnoBD = (rolBD === '1' || rolBD === 'alumno');   // 1 ES ALUMNO
       let esRolValido = false;
 
       if (rolSolapa === 'directora' || rolSolapa === 'directivo') {

@@ -1,13 +1,28 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import jsPDF from 'jspdf';
 
 export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], setAlumnos }) {
   const diasSemana = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
+  const STORAGE_CACHE_KEY = 'ls_profesor_cache';
+  const STORAGE_SYNC_KEY = 'ls_pending_sync_profesor';
 
+  const leerStorage = (clave, valorDefecto) => {
+    try {
+      const raw = localStorage.getItem(clave);
+      return raw ? JSON.parse(raw) : valorDefecto;
+    } catch {
+      return valorDefecto;
+    }
+  };
 
   //estados principales
   const [misMaterias, setMisMaterias] = useState([]);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
+  const [pendientesSync, setPendientesSync] = useState(() => {
+    const pendientes = leerStorage(STORAGE_SYNC_KEY, []);
+    return Array.isArray(pendientes) ? pendientes.length : 0;
+  });
+  const notificacionTimerRef = useRef(null);
 
   //Estados de selección y nav
   const [diaSeleccionado, setDiaSeleccionado] = useState('Lunes');
@@ -27,20 +42,26 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
 
   //estados del form
   const [nuevaTarea, setNuevaTarea] = useState({ titulo: '', fechaEntrega: '', consigna: '', archivo: null });
-  const [nuevaPlanificacion, setNuevaPlanificacion] = useState({ periodo: 'Plan Anual 2026', descripcion: '', archivo: null });
+  const [nuevaPlanificacion, setNuevaPlanificacion] = useState({ periodo: 'Plan Anual 2026', descripcion: '', bibliografia: '', archivo: null });
   const [modalInscriptos, setModalInscriptos] = useState({ abierto: false, mesa: null });
-
+  const [modalAviso, setModalAviso] = useState({ abierto: false, titulo: '', mensaje: '', materiaId: '' });
+  const [modalCorreccion, setModalCorreccion] = useState({ abierto: false, tarea: null, alumnoId: '', nota: '', devolucion: '' });
 
   //Funciones auxiliares
   const mostrarNotificacion = useCallback((texto) => {
     setMensajeExito(texto);
-    setTimeout(() => setMensajeExito(''), 3000);
+    if (notificacionTimerRef.current) {
+      clearTimeout(notificacionTimerRef.current);
+    }
+    notificacionTimerRef.current = setTimeout(() => setMensajeExito(''), 3000);
   }, []);
 
   const guardarEnColaOffline = (tipo, payload) => {
-    const pendientes = JSON.parse(localStorage.getItem('ls_pending_sync') || '[]');
-    pendientes.push({ tipo, payload, timestamp: new Date().toISOString() });
-    localStorage.setItem('ls_pending_sync', JSON.stringify(pendientes));
+    const pendientes = leerStorage(STORAGE_SYNC_KEY, []);
+    const lista = Array.isArray(pendientes) ? pendientes : [];
+    lista.push({ tipo, payload, timestamp: new Date().toISOString() });
+    localStorage.setItem(STORAGE_SYNC_KEY, JSON.stringify(lista));
+    setPendientesSync(lista.length);
   };
 
   const cargarDatosProfesor = useCallback(async () => {
@@ -64,23 +85,42 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
       setAlertasAcademicas(data.alertasAcademicas || []);
 
       if (data.materias && data.materias.length > 0) {
-        setMateriaSeleccionada(data.materias[0]);
+        setMateriaSeleccionada(prev => {
+          if (!prev) return data.materias[0];
+          const actualizada = data.materias.find(m => String(m.id) === String(prev.id));
+          return actualizada || data.materias[0];
+        });
       }
+
+      localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(data));
     } catch {
+      const cache = leerStorage(STORAGE_CACHE_KEY, null);
+      if (cache) {
+        setMisMaterias(cache.materias || []);
+        setMesasExamen(cache.mesasExamen || []);
+        setTareasPorMateria(cache.tareasPorMateria || {});
+        setPlanificacionesPorMateria(cache.planificacionesPorMateria || {});
+        setAsistenciaPorMateria(cache.asistenciaPorMateria || {});
+        setAlertasAcademicas(cache.alertasAcademicas || []);
+
+        if (cache.materias && cache.materias.length > 0) {
+          setMateriaSeleccionada(prev => prev || cache.materias[0]);
+        }
+      }
       mostrarNotificacion('Servidor no disponible. Funcionando en modo local.');
     }
   }, [mostrarNotificacion]);
 
   const sincronizarPendientesConSupabase = useCallback(async () => {
-    const pendientes = JSON.parse(localStorage.getItem('ls_pending_sync') || '[]');
-    if (pendientes.length === 0) return;
+    const pendientes = leerStorage(STORAGE_SYNC_KEY, []);
+    if (!Array.isArray(pendientes) || pendientes.length === 0) return;
 
     const token = localStorage.getItem('token');
     const errores = [];
 
     for (const item of pendientes) {
       try {
-        await fetch(`http://localhost:4000/api/profesor/sync/${item.tipo}`, {
+        const res = await fetch(`http://localhost:4000/api/profesor/sync/${item.tipo}`, {
           method: 'POST',
           headers: {
             'Authorization': `Bearer ${token}`,
@@ -88,20 +128,22 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
           },
           body: JSON.stringify(item.payload)
         });
+        if (!res.ok) throw new Error('Fallo de sincronización');
       } catch {
         errores.push(item);
       }
     }
 
     if (errores.length === 0) {
-      localStorage.removeItem('ls_pending_sync');
+      localStorage.removeItem(STORAGE_SYNC_KEY);
+      setPendientesSync(0);
       mostrarNotificacion('¡Todos los datos offline se sincronizaron con Supabase!');
       cargarDatosProfesor();
     } else {
-      localStorage.setItem('ls_pending_sync', JSON.stringify(errores));
+      localStorage.setItem(STORAGE_SYNC_KEY, JSON.stringify(errores));
+      setPendientesSync(errores.length);
     }
   }, [cargarDatosProfesor, mostrarNotificacion]);
-
 
   //efectos
   useEffect(() => {
@@ -122,6 +164,7 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      if (notificacionTimerRef.current) clearTimeout(notificacionTimerRef.current);
     };
   }, [mostrarNotificacion, sincronizarPendientesConSupabase]);
 
@@ -130,17 +173,18 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
     cargarDatosProfesor();
   }, [cargarDatosProfesor]);
 
-
   // operaciones y eventos
-  const materiasDelDia = misMaterias.filter(m => m.dias && m.dias.includes(diaSeleccionado));
-  const esDiaDeClase = materiaSeleccionada ? (materiaSeleccionada.dias || []).includes(diaSeleccionado) : false;
+  const materiasDelDia = misMaterias.filter(m => Array.isArray(m.dias) && m.dias.includes(diaSeleccionado));
+  const diasMateriaActual = materiaSeleccionada && Array.isArray(materiaSeleccionada.dias) ? materiaSeleccionada.dias : [];
+  const esDiaDeClase = materiaSeleccionada ? diasMateriaActual.includes(diaSeleccionado) : false;
 
-  const alumnosActuales = materiaSeleccionada 
-    ? alumnos.filter(a => 
-        a.curso === materiaSeleccionada.curso &&
-        a.nombre.toLowerCase().includes(filtroNombre.toLowerCase())
-      )
+  const alumnosDeMateria = materiaSeleccionada
+    ? alumnos.filter(a => a.curso === materiaSeleccionada.curso)
     : [];
+
+  const alumnosActuales = alumnosDeMateria.filter(a =>
+    (a.nombre || '').toLowerCase().includes(filtroNombre.toLowerCase())
+  );
 
   const getEstadoAsistencia = (alumnoId, estadoOriginal) => {
     if (!materiaSeleccionada) return estadoOriginal || 'Presente';
@@ -149,6 +193,9 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
 
   const handleAsistenciaChange = async (alumnoId, estado) => {
     if (!materiaSeleccionada || !esDiaDeClase) return;
+
+    const estadoPrevio = asistenciaPorMateria[materiaSeleccionada.id]?.[alumnoId];
+    if (estadoPrevio === estado) return;
 
     const payload = { materiaId: materiaSeleccionada.id, alumnoId, estado, fecha: new Date().toISOString() };
 
@@ -168,11 +215,12 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
 
     try {
       const token = localStorage.getItem('token');
-      await fetch('http://localhost:4000/api/profesor/asistencia', {
+      const res = await fetch('http://localhost:4000/api/profesor/asistencia', {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
+      if (!res.ok) throw new Error('Error al guardar asistencia');
     } catch {
       guardarEnColaOffline('asistencia', payload);
     }
@@ -187,16 +235,20 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
     contenido += `Fecha: ${fecha}\n`;
     contenido += `-------------------------------------------\n\n`;
 
-    alumnosActuales.forEach(a => {
-      const estado = getEstadoAsistencia(a.id, a.estado);
-      contenido += `- ${a.nombre}: [${estado.toUpperCase()}]\n`;
-    });
+    if (alumnosDeMateria.length === 0) {
+      contenido += `Sin alumnos inscritos en este curso.\n`;
+    } else {
+      alumnosDeMateria.forEach(a => {
+        const estado = getEstadoAsistencia(a.id, a.estado);
+        contenido += `- ${a.nombre}: [${estado.toUpperCase()}]\n`;
+      });
+    }
 
     const blob = new Blob([contenido], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `Asistencia_${materiaSeleccionada.nombre}_${materiaSeleccionada.curso}_${fecha.replace(/\//g, '-')}.txt`;
+    link.download = `Asistencia_${materiaSeleccionada.nombre.replace(/\s+/g, '_')}_${materiaSeleccionada.curso}_${fecha.replace(/\//g, '-')}.txt`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -213,19 +265,21 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
 
     try {
       const token = localStorage.getItem('token');
-      await fetch('http://localhost:4000/api/profesor/mesas/estado', {
+      const res = await fetch('http://localhost:4000/api/profesor/mesas/estado', {
         method: 'PATCH',
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
+      if (!res.ok) throw new Error('Error al actualizar estado');
       mostrarNotificacion(`Has ${nuevoEstado.toLowerCase()} la convocatoria a la mesa de examen.`);
     } catch {
       guardarEnColaOffline('mesa-estado', payload);
+      mostrarNotificacion('Cambio guardado localmente hasta recuperar conexión.');
     }
   };
 
   const tareasActuales = materiaSeleccionada ? (tareasPorMateria[materiaSeleccionada.id] || []) : [];
-  const totalAlumnosMateria = alumnosActuales.length || 1;
+  const totalAlumnosMateria = alumnosDeMateria.length;
   const totalTareasCount = tareasActuales.length;
   const totalEntregadosCount = tareasActuales.reduce((acc, t) => acc + (t.entregadosCount || 0), 0);
   const totalCorregidosCount = tareasActuales.reduce((acc, t) => acc + (t.corregidosCount || 0), 0);
@@ -233,10 +287,36 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
   const totalPendientesCount = Math.max(0, totalPosiblesEntregas - totalEntregadosCount);
   const porcentajeCumplimiento = totalPosiblesEntregas > 0 ? Math.round((totalEntregadosCount / totalPosiblesEntregas) * 100) : 0;
 
+  const resumenInicio = misMaterias.reduce((acc, mat) => {
+    const lista = tareasPorMateria[mat.id] || [];
+    const cantAlumnos = alumnos.filter(a => a.curso === mat.curso).length;
+    lista.forEach(t => {
+      const ent = t.entregadosCount || 0;
+      const cor = t.corregidosCount || 0;
+      acc.entregados += ent;
+      acc.pendientes += Math.max(0, cantAlumnos - ent);
+      const porCorregir = Math.max(0, ent - cor);
+      if (porCorregir > 0) {
+        acc.aCorregir.push({
+          ...t,
+          materiaId: mat.id,
+          materiaNombre: mat.nombre,
+          curso: mat.curso,
+          totalAlumnos: cantAlumnos,
+          porCorregir
+        });
+      }
+    });
+    return acc;
+  }, { entregados: 0, pendientes: 0, aCorregir: [] });
+
   const handlePublicarTarea = async (e) => {
     e.preventDefault();
     if (!materiaSeleccionada) return;
-    if (!nuevaTarea.titulo || !nuevaTarea.consigna) {
+
+    const tituloLimpio = nuevaTarea.titulo.trim();
+    const consignaLimpia = nuevaTarea.consigna.trim();
+    if (!tituloLimpio || !consignaLimpia) {
       alert('Por favor, completá el título y la consigna.');
       return;
     }
@@ -244,9 +324,9 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
     const tareaPublicada = {
       id: Date.now(),
       materiaId: materiaSeleccionada.id,
-      titulo: nuevaTarea.titulo,
+      titulo: tituloLimpio,
       fechaEntrega: nuevaTarea.fechaEntrega || 'Sin fecha límite',
-      consigna: nuevaTarea.consigna,
+      consigna: consignaLimpia,
       archivoNombre: nuevaTarea.archivo ? nuevaTarea.archivo.name : null,
       entregadosCount: 0,
       corregidosCount: 0
@@ -269,14 +349,104 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
 
     try {
       const token = localStorage.getItem('token');
-      await fetch('http://localhost:4000/api/profesor/tareas', {
+      const res = await fetch('http://localhost:4000/api/profesor/tareas', {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(tareaPublicada)
       });
+      if (!res.ok) throw new Error('Error al publicar tarea');
       mostrarNotificacion('¡Actividad publicada con éxito en Supabase!');
     } catch {
       guardarEnColaOffline('tarea', tareaPublicada);
+      mostrarNotificacion('Guardado localmente hasta recuperar conexión.');
+    }
+  };
+
+  const handleGuardarCorreccion = async (e) => {
+    e.preventDefault();
+    if (!modalCorreccion.tarea || !materiaSeleccionada) return;
+
+    const notaNum = parseFloat(modalCorreccion.nota);
+    if (Number.isNaN(notaNum) || notaNum < 1 || notaNum > 10) {
+      mostrarNotificacion('La nota de corrección debe estar entre 1 y 10.');
+      return;
+    }
+
+    const payload = {
+      tareaId: modalCorreccion.tarea.id,
+      materiaId: materiaSeleccionada.id,
+      alumnoId: modalCorreccion.alumnoId,
+      nota: notaNum,
+      devolucion: modalCorreccion.devolucion.trim()
+    };
+
+    setTareasPorMateria(prev => {
+      const lista = prev[materiaSeleccionada.id] || [];
+      return {
+        ...prev,
+        [materiaSeleccionada.id]: lista.map(t =>
+          t.id === modalCorreccion.tarea.id
+            ? { ...t, corregidosCount: (t.corregidosCount || 0) + 1 }
+            : t
+        )
+      };
+    });
+
+    setModalCorreccion({ abierto: false, tarea: null, alumnoId: '', nota: '', devolucion: '' });
+
+    if (!isOnline) {
+      guardarEnColaOffline('correccion-tarea', payload);
+      mostrarNotificacion('Corrección guardada localmente (Offline).');
+      return;
+    }
+
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch('http://localhost:4000/api/profesor/tareas/corregir', {
+        method: 'PATCH',
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error('Error al guardar corrección');
+      mostrarNotificacion('¡Entrega corregida y registrada!');
+    } catch {
+      guardarEnColaOffline('correccion-tarea', payload);
+      mostrarNotificacion('Guardado localmente hasta recuperar conexión.');
+    }
+  };
+
+  const handlePublicarAviso = async (e) => {
+    e.preventDefault();
+    if (!modalAviso.titulo.trim() || !modalAviso.mensaje.trim()) return;
+
+    const payload = {
+      id: Date.now(),
+      materiaId: modalAviso.materiaId || materiaSeleccionada?.id || null,
+      titulo: modalAviso.titulo.trim(),
+      mensaje: modalAviso.mensaje.trim(),
+      fecha: new Date().toISOString()
+    };
+
+    setModalAviso({ abierto: false, titulo: '', mensaje: '', materiaId: '' });
+
+    if (!isOnline) {
+      guardarEnColaOffline('aviso', payload);
+      mostrarNotificacion('Aviso guardado localmente (Offline).');
+      return;
+    }
+
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch('http://localhost:4000/api/profesor/avisos', {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error('Error al publicar aviso');
+      mostrarNotificacion('¡Anuncio publicado para el curso!');
+    } catch {
+      guardarEnColaOffline('aviso', payload);
+      mostrarNotificacion('Guardado localmente hasta recuperar conexión.');
     }
   };
 
@@ -285,12 +455,17 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
   const handleSubirPlanificacion = async (e) => {
     e.preventDefault();
     if (!materiaSeleccionada) return;
+    if (!nuevaPlanificacion.descripcion.trim()) {
+      alert('Completá los ejes temáticos y objetivos de la planificación.');
+      return;
+    }
 
     const planSubido = {
       id: Date.now(),
       materiaId: materiaSeleccionada.id,
       periodo: nuevaPlanificacion.periodo,
-      descripcion: nuevaPlanificacion.descripcion || 'Sin observaciones.',
+      descripcion: nuevaPlanificacion.descripcion.trim(),
+      bibliografia: nuevaPlanificacion.bibliografia.trim() || 'No especificada',
       archivoNombre: nuevaPlanificacion.archivo ? nuevaPlanificacion.archivo.name : 'Documento_Planificacion.pdf',
       fechaSubida: new Date().toLocaleDateString(),
       estado: 'En Revisión'
@@ -301,7 +476,7 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
       [materiaSeleccionada.id]: [planSubido, ...(prev[materiaSeleccionada.id] || [])]
     }));
 
-    setNuevaPlanificacion({ periodo: 'Plan Anual 2026', descripcion: '', archivo: null });
+    setNuevaPlanificacion({ periodo: 'Plan Anual 2026', descripcion: '', bibliografia: '', archivo: null });
     const fileInput = document.getElementById('archivoPlanificacionInput');
     if (fileInput) fileInput.value = '';
 
@@ -313,14 +488,16 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
 
     try {
       const token = localStorage.getItem('token');
-      await fetch('http://localhost:4000/api/profesor/planificaciones', {
+      const res = await fetch('http://localhost:4000/api/profesor/planificaciones', {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(planSubido)
       });
+      if (!res.ok) throw new Error('Error al guardar planificación');
       mostrarNotificacion('¡Planificación registrada con éxito en Supabase!');
     } catch {
       guardarEnColaOffline('planificacion', planSubido);
+      mostrarNotificacion('Guardado localmente hasta recuperar conexión.');
     }
   };
 
@@ -330,7 +507,7 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
 
     doc.setFillColor(30, 41, 59);
     doc.rect(0, 0, 210, 30, 'F');
-    
+
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(16);
     doc.setFont('helvetica', 'bold');
@@ -360,51 +537,70 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
 
     doc.setFontSize(12);
     doc.setFont('helvetica', 'bold');
-    doc.text('EJES TEMÁTICOS Y OBSERVACIONES', 15, 115);
+    doc.text('EJES TEMÁTICOS Y OBJETIVOS', 15, 115);
     doc.line(15, 118, 195, 118);
 
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
-    
-    const lineasTexto = doc.splitTextToSize(plan.descripcion, 180);
+
+    const lineasTexto = doc.splitTextToSize(plan.descripcion || '', 180);
     doc.text(lineasTexto, 15, 128);
+
+    if (plan.bibliografia && plan.bibliografia !== 'No especificada') {
+      const yBiblio = Math.min(220, 136 + lineasTexto.length * 6);
+      doc.setFont('helvetica', 'bold');
+      doc.text('BIBLIOGRAFÍA SUGERIDA:', 15, yBiblio);
+      doc.setFont('helvetica', 'normal');
+      const lineasBiblio = doc.splitTextToSize(plan.bibliografia, 180);
+      doc.text(lineasBiblio, 15, yBiblio + 8);
+    }
 
     doc.setFontSize(9);
     doc.setTextColor(100, 116, 139);
     doc.text('----------------------------------------------------', 130, 250);
     doc.text('Firma y Aprobación Dirección', 132, 256);
-    
+
     doc.text('Generado desde el Panel Académico Docente.', 15, 280);
 
-    doc.save(`Planificacion_${materiaSeleccionada.nombre}_${plan.periodo.replace(/ /g, '_')}.pdf`);
+    doc.save(`Planificacion_${materiaSeleccionada.nombre.replace(/\s+/g, '_')}_${plan.periodo.replace(/ /g, '_')}.pdf`);
   };
 
   const handleNotaChange = async (alumnoId, campo, valor) => {
-    const num = Math.min(10, Math.max(0, parseFloat(valor) || 0));
+    if (valor !== '') {
+      const parsed = parseFloat(valor);
+      if (Number.isNaN(parsed) || parsed < 1 || parsed > 10) {
+        mostrarNotificacion('Nota fuera de rango: debe ser un valor entre 1 y 10.');
+        return;
+      }
+    }
+
+    const num = valor === '' ? '' : parseFloat(valor);
     let alumnoModificado = null;
 
-    setAlumnos(prevAlumnos => {
-      return prevAlumnos.map(a => {
-        if (a.id === alumnoId) {
-          const modificado = { ...a, [campo]: num };
-          const e1 = modificado.examen1 || modificado.nota1 || 0;
-          const e2 = modificado.examen2 || modificado.nota2 || 0;
-          const tp = modificado.tp || modificado.TP || 0;
+    if (setAlumnos) {
+      setAlumnos(prevAlumnos => {
+        return prevAlumnos.map(a => {
+          if (a.id === alumnoId) {
+            const modificado = { ...a, [campo]: num };
+            const e1 = parseFloat(modificado.examen1 ?? modificado.nota1) || 0;
+            const e2 = parseFloat(modificado.examen2 ?? modificado.nota2) || 0;
+            const tp = parseFloat(modificado.tp ?? modificado.TP) || 0;
 
-          const prom = parseFloat(((e1 + e2 + tp) / 3).toFixed(2));
-          alumnoModificado = { 
-            ...modificado, 
-            promedio: prom,
-            estadoNotas: prom >= 6 ? 'Aprobado' : 'Desaprobado'
-          };
-          return alumnoModificado;
-        }
-        return a;
+            const prom = parseFloat(((e1 + e2 + tp) / 3).toFixed(2));
+            alumnoModificado = {
+              ...modificado,
+              promedio: prom,
+              estadoNotas: prom >= 6 ? 'Aprobado' : 'Desaprobado'
+            };
+            return alumnoModificado;
+          }
+          return a;
+        });
       });
-    });
+    }
 
-    if (alumnoModificado) {
-      const payload = { alumnoId, campo, valor: num, materiaId: materiaSeleccionada?.id };
+    if (alumnoModificado && num !== '') {
+      const payload = { alumnoId, campo, valor: num, materiaId: materiaSeleccionada?.id, trimestre };
       if (!isOnline) {
         guardarEnColaOffline('nota', payload);
         return;
@@ -412,14 +608,63 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
 
       try {
         const token = localStorage.getItem('token');
-        await fetch('http://localhost:4000/api/profesor/notas', {
+        const res = await fetch('http://localhost:4000/api/profesor/notas', {
           method: 'PATCH',
           headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
+        if (!res.ok) throw new Error('Error al guardar nota');
       } catch {
         guardarEnColaOffline('nota', payload);
       }
+    }
+  };
+
+  const handleGuardarPlanillaNotas = async () => {
+    if (!materiaSeleccionada) return;
+
+    for (const a of alumnosDeMateria) {
+      const e1 = a.examen1 ?? a.nota1 ?? '';
+      const e2 = a.examen2 ?? a.nota2 ?? '';
+      const tp = a.tp ?? a.TP ?? '';
+      const notas = [e1, e2, tp].filter(v => v !== '' && v !== null && v !== undefined);
+      const invalida = notas.some(n => parseFloat(n) < 1 || parseFloat(n) > 10);
+      if (invalida) {
+        mostrarNotificacion(`Revisá las notas de ${a.nombre}: deben estar entre 1 y 10.`);
+        return;
+      }
+    }
+
+    const payload = {
+      materiaId: materiaSeleccionada.id,
+      trimestre,
+      alumnos: alumnosDeMateria.map(a => ({
+        alumnoId: a.id,
+        examen1: parseFloat(a.examen1 ?? a.nota1) || 0,
+        examen2: parseFloat(a.examen2 ?? a.nota2) || 0,
+        tp: parseFloat(a.tp ?? a.TP) || 0,
+        promedio: parseFloat(a.promedio) || 0
+      }))
+    };
+
+    if (!isOnline) {
+      guardarEnColaOffline('planilla-notas', payload);
+      mostrarNotificacion('Planilla guardada localmente (Offline).');
+      return;
+    }
+
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch('http://localhost:4000/api/profesor/notas/planilla', {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error('Error al guardar planilla');
+      mostrarNotificacion('¡Planilla de notas guardada correctamente!');
+    } catch {
+      guardarEnColaOffline('planilla-notas', payload);
+      mostrarNotificacion('Planilla guardada localmente hasta recuperar conexión.');
     }
   };
 
@@ -430,13 +675,12 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
     setActiveTab(tab);
   };
 
-  const avancePromedioGeneral = Math.round(
-    misMaterias.reduce((acc, m) => acc + (m.porcentajeProgreso || 0), 0) / (misMaterias.length || 1)
-  );
-
+  const avancePromedioGeneral = misMaterias.length > 0
+    ? Math.round(misMaterias.reduce((acc, m) => acc + (parseFloat(m.porcentajeProgreso) || 0), 0) / misMaterias.length)
+    : 0;
 
   return (
-    <div className="h-screen overflow-hidden bg-gray-100 flex flex-col notranslate" translate="no"> {/* 1/3 modificaciones para trabar el scroll de la ventana global */}
+    <div className="h-screen overflow-hidden bg-gray-100 flex flex-col notranslate" translate="no">
       {/* Header */}
       <header className="bg-white border-b px-6 py-3 flex justify-between items-center shadow-sm">
         <div className="flex items-center gap-4">
@@ -447,15 +691,28 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
             Profe: {usuario?.nombre || 'Carlos Mendoza'}
           </span>
         </div>
-        <div className="flex items-center gap-2 bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full text-xs font-medium border border-emerald-200">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-          <span>Ciclo Lectivo 2026</span>
+        <div className="flex items-center gap-3">
+          {pendientesSync > 0 && (
+            <button
+              onClick={sincronizarPendientesConSupabase}
+              className="px-3 py-1 bg-amber-100 text-amber-800 border border-amber-300 rounded-full text-xs font-bold hover:bg-amber-200 transition"
+            >
+              🔄 {pendientesSync} pendientes de sync
+            </button>
+          )}
+          <span className={`px-3 py-1 rounded-full text-xs font-medium border ${isOnline ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
+            {isOnline ? '🟢 En Línea' : '🟡 Modo Offline'}
+          </span>
+          <div className="flex items-center gap-2 bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full text-xs font-medium border border-emerald-200">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span>Ciclo Lectivo 2026</span>
+          </div>
         </div>
       </header>
 
-      <div className="flex flex-1 h-full min-h-0 overflow-hidden">{/* 2/3 de cambios*/}
+      <div className="flex flex-1 h-full min-h-0 overflow-hidden">
         {/* Sidebar Lateral */}
-        <aside className="w-64 shrink-0 bg-slate-900 text-slate-300 p-4 flex flex-col justify-between h-full overflow-y-auto"> {/* 2/3 de cambios*/}
+        <aside className="w-64 shrink-0 bg-slate-900 text-slate-300 p-4 flex flex-col justify-between h-full overflow-y-auto">
           <div className="space-y-6">
             <div className="space-y-3">
               <div>
@@ -466,7 +723,7 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                       key={dia}
                       onClick={() => {
                         setDiaSeleccionado(dia);
-                        const materiasDia = misMaterias.filter(m => m.dias.includes(dia));
+                        const materiasDia = misMaterias.filter(m => Array.isArray(m.dias) && m.dias.includes(dia));
                         if (materiasDia.length > 0) {
                           setMateriaSeleccionada(materiasDia[0]);
                           setMostrarTomaAsistencia(false);
@@ -488,7 +745,7 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                   <select
                     value={materiaSeleccionada?.id || ''}
                     onChange={(e) => {
-                      const m = misMaterias.find(item => item.id === parseInt(e.target.value));
+                      const m = misMaterias.find(item => String(item.id) === String(e.target.value));
                       setMateriaSeleccionada(m || null);
                       setMostrarTomaAsistencia(false);
                     }}
@@ -561,7 +818,7 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
         </aside>
 
         {/* ÁREA DE CONTENIDO */}
-        <main className="flex-1 h-full overflow-y-auto p-8 relative"> {/*modificación 3/3 */}
+        <main className="flex-1 h-full overflow-y-auto p-8 relative">
           {mensajeExito && (
             <div className="fixed top-5 right-5 bg-emerald-600 text-white px-5 py-3 rounded-xl shadow-lg flex items-center gap-2 animate-bounce z-50">
               <span>✅</span>
@@ -598,7 +855,7 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                 <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
                   <div>
                     <p className="text-xs font-medium text-slate-500">Trabajos Entregados</p>
-                    <p className="text-2xl font-bold text-slate-800 mt-1">185</p>
+                    <p className="text-2xl font-bold text-slate-800 mt-1">{resumenInicio.entregados}</p>
                   </div>
                   <span className="text-2xl p-3 bg-emerald-50 text-emerald-600 rounded-xl">📩</span>
                 </div>
@@ -606,7 +863,7 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                 <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
                   <div>
                     <p className="text-xs font-medium text-slate-500">Trabajos Pendientes</p>
-                    <p className="text-2xl font-bold text-slate-800 mt-1">55</p>
+                    <p className="text-2xl font-bold text-slate-800 mt-1">{resumenInicio.pendientes}</p>
                   </div>
                   <span className="text-2xl p-3 bg-amber-50 text-amber-600 rounded-xl">⏳</span>
                 </div>
@@ -636,35 +893,42 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                 </div>
 
                 <div className="space-y-4">
-                  {misMaterias.map(materia => (
-                    <div key={materia.id} className="space-y-2 bg-slate-50 p-4 rounded-xl border border-slate-100">
-                      <div className="flex justify-between items-center text-xs">
-                        <div className="space-y-0.5">
-                          <span className="font-bold text-slate-800 text-sm">{materia.nombre}</span>
-                          <span className="text-slate-500 block">
-                            Curso: <strong>{materia.curso}</strong> • Unidades: <strong>{materia.unidadesCompletadas} de {materia.unidadesTotales} dictadas</strong>
-                          </span>
-                        </div>
-                        <div className="text-right">
-                          <span className="text-sm font-extrabold text-indigo-600">{materia.porcentajeProgreso}%</span>
-                          <span className="text-[10px] text-slate-400 block font-medium">Cubierto</span>
-                        </div>
-                      </div>
+                  {misMaterias.length > 0 ? (
+                    misMaterias.map(materia => {
+                      const progreso = parseFloat(materia.porcentajeProgreso) || 0;
+                      return (
+                        <div key={materia.id} className="space-y-2 bg-slate-50 p-4 rounded-xl border border-slate-100">
+                          <div className="flex justify-between items-center text-xs">
+                            <div className="space-y-0.5">
+                              <span className="font-bold text-slate-800 text-sm">{materia.nombre}</span>
+                              <span className="text-slate-500 block">
+                                Curso: <strong>{materia.curso}</strong> • Unidades: <strong>{materia.unidadesCompletadas || 0} de {materia.unidadesTotales || 0} dictadas</strong>
+                              </span>
+                            </div>
+                            <div className="text-right">
+                              <span className="text-sm font-extrabold text-indigo-600">{progreso}%</span>
+                              <span className="text-[10px] text-slate-400 block font-medium">Cubierto</span>
+                            </div>
+                          </div>
 
-                      <div className="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-700 ${
-                            materia.porcentajeProgreso >= 60 
-                              ? 'bg-gradient-to-r from-indigo-500 to-emerald-500' 
-                              : materia.porcentajeProgreso >= 40 
-                              ? 'bg-gradient-to-r from-amber-400 to-indigo-500' 
-                              : 'bg-gradient-to-r from-rose-400 to-amber-400'
-                          }`}
-                          style={{ width: `${materia.porcentajeProgreso}%` }}
-                        ></div>
-                      </div>
-                    </div>
-                  ))}
+                          <div className="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all duration-700 ${
+                                progreso >= 60
+                                  ? 'bg-gradient-to-r from-indigo-500 to-emerald-500'
+                                  : progreso >= 40
+                                  ? 'bg-gradient-to-r from-amber-400 to-indigo-500'
+                                  : 'bg-gradient-to-r from-rose-400 to-amber-400'
+                              }`}
+                              style={{ width: `${progreso}%` }}
+                            ></div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <p className="text-xs text-slate-400 text-center py-4">No hay materias cargadas todavía.</p>
+                  )}
                 </div>
 
                 <div className="flex justify-end pt-2">
@@ -692,57 +956,61 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  {alertasAcademicas.map(alerta => {
-                    const esCritico = alerta.nivel === 'critico';
-                    const esAdvertencia = alerta.nivel === 'advertencia';
+                  {alertasAcademicas.length > 0 ? (
+                    alertasAcademicas.map(alerta => {
+                      const esCritico = alerta.nivel === 'critico';
+                      const esAdvertencia = alerta.nivel === 'advertencia';
 
-                    return (
-                      <div
-                        key={alerta.id}
-                        className={`p-4 rounded-xl border flex flex-col justify-between space-y-2 transition ${
-                          esCritico
-                            ? 'bg-rose-50/50 border-rose-200 hover:border-rose-300'
-                            : esAdvertencia
-                            ? 'bg-amber-50/50 border-amber-200 hover:border-amber-300'
-                            : 'bg-indigo-50/50 border-indigo-200 hover:border-indigo-300'
-                        }`}
-                      >
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
-                              esCritico
-                                ? 'bg-rose-100 text-rose-800 border-rose-300'
-                                : esAdvertencia
-                                ? 'bg-amber-100 text-amber-800 border-amber-300'
-                                : 'bg-indigo-100 text-indigo-800 border-indigo-300'
-                            }`}>
-                              {alerta.materia}
-                            </span>
-                            <span className="text-[10px] text-slate-400 font-medium">{alerta.fecha}</span>
+                      return (
+                        <div
+                          key={alerta.id}
+                          className={`p-4 rounded-xl border flex flex-col justify-between space-y-2 transition ${
+                            esCritico
+                              ? 'bg-rose-50/50 border-rose-200 hover:border-rose-300'
+                              : esAdvertencia
+                              ? 'bg-amber-50/50 border-amber-200 hover:border-amber-300'
+                              : 'bg-indigo-50/50 border-indigo-200 hover:border-indigo-300'
+                          }`}
+                        >
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                                esCritico
+                                  ? 'bg-rose-100 text-rose-800 border-rose-300'
+                                  : esAdvertencia
+                                  ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                  : 'bg-indigo-100 text-indigo-800 border-indigo-300'
+                              }`}>
+                                {alerta.materia}
+                              </span>
+                              <span className="text-[10px] text-slate-400 font-medium">{alerta.fecha}</span>
+                            </div>
+
+                            <h4 className="font-bold text-slate-800 text-xs mt-1">{alerta.titulo}</h4>
+                            <p className="text-[11px] text-slate-600 leading-snug">{alerta.descripcion}</p>
                           </div>
 
-                          <h4 className="font-bold text-slate-800 text-xs mt-1">{alerta.titulo}</h4>
-                          <p className="text-[11px] text-slate-600 leading-snug">{alerta.descripcion}</p>
+                          <div className="pt-2 border-t border-slate-200/60 flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (alerta.tipo === 'inasistencia') handleTabChange('asistencia');
+                                else if (alerta.tipo === 'entrega') handleTabChange('tareas');
+                                else setActiveTab('mesasExamen');
+                              }}
+                              className={`text-[11px] font-bold hover:underline ${
+                                esCritico ? 'text-rose-700' : esAdvertencia ? 'text-amber-700' : 'text-indigo-700'
+                              }`}
+                            >
+                              Ver detalle →
+                            </button>
+                          </div>
                         </div>
-
-                        <div className="pt-2 border-t border-slate-200/60 flex justify-end">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (alerta.tipo === 'inasistencia') handleTabChange('asistencia');
-                              else if (alerta.tipo === 'entrega') handleTabChange('tareas');
-                              else setActiveTab('mesasExamen');
-                            }}
-                            className={`text-[11px] font-bold hover:underline ${
-                              esCritico ? 'text-rose-700' : esAdvertencia ? 'text-amber-700' : 'text-indigo-700'
-                            }`}
-                          >
-                            Ver detalle →
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })
+                  ) : (
+                    <p className="text-xs text-slate-400 col-span-3 text-center py-4">Sin alertas académicas pendientes.</p>
+                  )}
                 </div>
               </div>
 
@@ -756,52 +1024,41 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                     <p className="text-xs text-slate-500">Trabajos prácticos con revisiones pendientes por curso</p>
                   </div>
                   <span className="text-xs bg-amber-50 text-amber-700 font-bold px-3 py-1 rounded-full border border-amber-200">
-                    55 Pendientes
+                    {resumenInicio.aCorregir.reduce((acc, item) => acc + item.porCorregir, 0)} Por corregir
                   </span>
                 </div>
 
                 <div className="divide-y divide-slate-100">
-                  <div className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/80 px-2 rounded-xl transition">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-slate-800 text-xs">TP N° 3: Consultas Avanzadas SQL</span>
-                        <span className="text-[10px] font-bold bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-md border border-indigo-100">
-                          Programación I - 5° A
-                        </span>
+                  {resumenInicio.aCorregir.length > 0 ? (
+                    resumenInicio.aCorregir.map(item => (
+                      <div key={item.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/80 px-2 rounded-xl transition">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-slate-800 text-xs">{item.titulo}</span>
+                            <span className="text-[10px] font-bold bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-md border border-indigo-100">
+                              {item.materiaNombre} - {item.curso}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-4 text-xs text-slate-500">
+                            <span>📩 <strong>{item.entregadosCount || 0}/{item.totalAlumnos}</strong> alumnos entregaron</span>
+                            <span>📅 Límite: <strong>{item.fechaEntrega}</strong></span>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => {
+                            const mat = misMaterias.find(m => String(m.id) === String(item.materiaId));
+                            if (mat) setMateriaSeleccionada(mat);
+                            setActiveTab('tareas');
+                          }}
+                          className="px-4 py-2 text-xs font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-600 hover:text-white rounded-xl transition"
+                        >
+                          Revisar Entregas
+                        </button>
                       </div>
-                      <div className="flex items-center gap-4 text-xs text-slate-500">
-                        <span>📩 <strong>18/25</strong> alumnos entregaron</span>
-                        <span>📅 Límite: <strong>12 Oct, 23:59 hs</strong></span>
-                      </div>
-                    </div>
-                    <button 
-                      onClick={() => handleTabChange('tareas')}
-                      className="px-4 py-2 text-xs font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-600 hover:text-white rounded-xl transition"
-                    >
-                      Revisar Entregas
-                    </button>
-                  </div>
-
-                  <div className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/80 px-2 rounded-xl transition">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-slate-800 text-xs">TP N° 2: Diseños de Modelos Relacionales</span>
-                        <span className="text-[10px] font-bold bg-purple-50 text-purple-600 px-2 py-0.5 rounded-md border border-purple-100">
-                          Bases de Datos - 5° B
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-4 text-xs text-slate-500">
-                        <span>📩 <strong>37/40</strong> alumnos entregaron</span>
-                        <span>📅 Límite: <strong>15 Oct, 18:00 hs</strong></span>
-                      </div>
-                    </div>
-                    <button 
-                      onClick={() => handleTabChange('tareas')}
-                      className="px-4 py-2 text-xs font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-600 hover:text-white rounded-xl transition"
-                    >
-                      Revisar Entregas
-                    </button>
-                  </div>
+                    ))
+                  ) : (
+                    <p className="py-4 text-center text-xs text-slate-400">No hay entregas pendientes de corrección.</p>
+                  )}
                 </div>
               </div>
 
@@ -853,7 +1110,7 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
 
                   <button
                     type="button"
-                    onClick={() => mostrarNotificacion('Función para publicar avisos seleccionada.')}
+                    onClick={() => setModalAviso({ abierto: true, titulo: '', mensaje: '', materiaId: materiaSeleccionada?.id || '' })}
                     className="p-4 rounded-xl border border-slate-200 hover:border-amber-300 hover:bg-amber-50/50 transition text-left group flex flex-col justify-between space-y-3 cursor-pointer"
                   >
                     <div className="flex items-center justify-between">
@@ -871,6 +1128,55 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                   </button>
                 </div>
               </div>
+
+              {modalAviso.abierto && (
+                <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+                  <form onSubmit={handlePublicarAviso} className="bg-white w-full max-w-md rounded-2xl shadow-xl border border-slate-200 p-6 space-y-4">
+                    <div className="flex justify-between items-center border-b pb-3">
+                      <h2 className="text-base font-bold text-slate-800">Publicar Anuncio al Curso</h2>
+                      <button type="button" onClick={() => setModalAviso({ abierto: false, titulo: '', mensaje: '', materiaId: '' })} className="text-slate-400 hover:text-slate-600 font-bold">✕</button>
+                    </div>
+
+                    <div className="space-y-3">
+                      <select
+                        value={modalAviso.materiaId}
+                        onChange={(e) => setModalAviso({ ...modalAviso, materiaId: e.target.value })}
+                        className="w-full px-3 py-2 border rounded-lg text-xs bg-slate-50"
+                      >
+                        <option value="">Todas mis materias</option>
+                        {misMaterias.map(m => (
+                          <option key={m.id} value={m.id}>{m.nombre} - {m.curso}</option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        placeholder="Título del aviso (ej: Fecha de Parcial) *"
+                        value={modalAviso.titulo}
+                        onChange={(e) => setModalAviso({ ...modalAviso, titulo: e.target.value })}
+                        className="w-full px-3 py-2 border rounded-lg text-xs bg-slate-50"
+                        required
+                      />
+                      <textarea
+                        rows="3"
+                        placeholder="Mensaje, temario o recordatorio para los estudiantes..."
+                        value={modalAviso.mensaje}
+                        onChange={(e) => setModalAviso({ ...modalAviso, mensaje: e.target.value })}
+                        className="w-full px-3 py-2 border rounded-lg text-xs bg-slate-50"
+                        required
+                      ></textarea>
+                    </div>
+
+                    <div className="flex justify-end gap-2 border-t pt-3">
+                      <button type="button" onClick={() => setModalAviso({ abierto: false, titulo: '', mensaje: '', materiaId: '' })} className="px-4 py-2 bg-slate-100 text-slate-700 font-bold text-xs rounded-xl">
+                        Cancelar
+                      </button>
+                      <button type="submit" className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl">
+                        Publicar Aviso
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
             </div>
           ) : activeTab === 'misDatos' ? (
             /* PESTAÑA: MIS DATOS */
@@ -894,7 +1200,7 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                     </div>
                     <div className="flex justify-between items-center py-1 border-b border-slate-50">
                       <span className="text-slate-500 font-medium">DNI</span>
-                      <span className="text-slate-800 font-bold">12.345.678</span>
+                      <span className="text-slate-800 font-bold">{usuario?.dni || '12.345.678'}</span>
                     </div>
                     <div className="flex justify-between items-center py-1 border-b border-slate-50">
                       <span className="text-slate-500 font-medium">Email</span>
@@ -902,7 +1208,7 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                     </div>
                     <div className="flex justify-between items-center py-1">
                       <span className="text-slate-500 font-medium">Teléfono</span>
-                      <span className="text-slate-800 font-bold">+54 11 2345-6789</span>
+                      <span className="text-slate-800 font-bold">{usuario?.telefono || '+54 11 2345-6789'}</span>
                     </div>
                   </div>
                 </div>
@@ -916,11 +1222,11 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                   <div className="space-y-3 text-xs">
                     <div className="flex justify-between items-center py-1 border-b border-slate-50">
                       <span className="text-slate-500 font-medium">Título</span>
-                      <span className="text-slate-800 font-bold">Ing. en Sistemas</span>
+                      <span className="text-slate-800 font-bold">{usuario?.titulo || 'Ing. en Sistemas'}</span>
                     </div>
                     <div className="flex justify-between items-center py-1 border-b border-slate-50">
                       <span className="text-slate-500 font-medium">Especialización</span>
-                      <span className="text-slate-800 font-bold">Programación</span>
+                      <span className="text-slate-800 font-bold">{usuario?.especialidad || 'Programación'}</span>
                     </div>
                     <div className="flex justify-between items-center py-1 border-b border-slate-50">
                       <span className="text-slate-500 font-medium">Materias asignadas</span>
@@ -952,99 +1258,108 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
               </div>
 
               <div className="space-y-3">
-                {mesasExamen.map(mesa => (
-                  <div key={mesa.id} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 hover:border-slate-300 transition">
-                    <div className="space-y-2 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-base font-bold text-slate-800">{mesa.materiaNombre}</h3>
-                        <span className="text-[11px] text-slate-500 font-medium">({mesa.curso})</span>
-                        
-                        <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
-                          mesa.tipo === 'Regular'
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : mesa.tipo === 'Previa'
-                            ? 'bg-amber-50 text-amber-700 border-amber-200'
-                            : 'bg-rose-50 text-rose-700 border-rose-200'
-                        }`}>
-                          {mesa.tipo}
-                        </span>
+                {mesasExamen.length > 0 ? (
+                  mesasExamen.map(mesa => {
+                    const listaInscriptos = mesa.inscriptos || [];
+                    return (
+                      <div key={mesa.id} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 hover:border-slate-300 transition">
+                        <div className="space-y-2 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="text-base font-bold text-slate-800">{mesa.materiaNombre}</h3>
+                            <span className="text-[11px] text-slate-500 font-medium">({mesa.curso})</span>
 
-                        <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
-                          mesa.estadoInscripcion === 'Abierta'
-                            ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                            : 'bg-slate-100 text-slate-600 border-slate-200'
-                        }`}>
-                          Inscripción {mesa.estadoInscripcion}
-                        </span>
+                            <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                              mesa.tipo === 'Regular'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : mesa.tipo === 'Previa'
+                                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                            }`}>
+                              {mesa.tipo}
+                            </span>
 
-                        {/* BADGE DE ESTADO DOCENTE */}
-                        <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
-                          mesa.estadoDocente === 'Aceptada'
-                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                            : mesa.estadoDocente === 'Rechazada'
-                            ? 'bg-rose-100 text-rose-800 border-rose-300'
-                            : 'bg-amber-100 text-amber-800 border-amber-300'
-                        }`}>
-                          Docente: {mesa.estadoDocente}
-                        </span>
-                      </div>
+                            <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                              mesa.estadoInscripcion === 'Abierta'
+                                ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                : 'bg-slate-100 text-slate-600 border-slate-200'
+                            }`}>
+                              Inscripción {mesa.estadoInscripcion || 'Abierta'}
+                            </span>
 
-                      <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 font-medium">
-                        <span className="flex items-center gap-1">📅 {mesa.fecha || 'Sin fecha'}</span>
-                        <span className="flex items-center gap-1">🕒 {mesa.hora || 'Sin hora'}</span>
-                        <span className="flex items-center gap-1">📍 {mesa.aula || 'Sin aula'}</span>
-                        <span className="flex items-center gap-1 text-slate-700 font-bold">👥 {mesa.inscriptos.length} inscriptos</span>
-                      </div>
-                    </div>
+                            {/* BADGE DE ESTADO DOCENTE */}
+                            <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                              mesa.estadoDocente === 'Aceptada'
+                                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                : mesa.estadoDocente === 'Rechazada'
+                                ? 'bg-rose-100 text-rose-800 border-rose-300'
+                                : 'bg-amber-100 text-amber-800 border-amber-300'
+                            }`}>
+                              Docente: {mesa.estadoDocente || 'Pendiente'}
+                            </span>
+                          </div>
 
-                    {/* ACCIONES DEL DOCENTE */}
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <button
-                        onClick={() => setModalInscriptos({ abierto: true, mesa })}
-                        className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition border border-slate-200"
-                      >
-                        Ver Inscriptos
-                      </button>
+                          <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 font-medium">
+                            <span className="flex items-center gap-1">📅 {mesa.fecha || 'Sin fecha'}</span>
+                            <span className="flex items-center gap-1">🕒 {mesa.hora || 'Sin hora'}</span>
+                            <span className="flex items-center gap-1">📍 {mesa.aula || 'Sin aula'}</span>
+                            <span className="flex items-center gap-1 text-slate-700 font-bold">👥 {listaInscriptos.length} inscriptos</span>
+                          </div>
+                        </div>
 
-                      {mesa.estadoDocente === 'Pendiente' ? (
-                        <>
+                        {/* ACCIONES DEL DOCENTE */}
+                        <div className="flex items-center gap-2 flex-wrap">
                           <button
-                            onClick={() => handleCambiarEstadoMesaDocente(mesa.id, 'Aceptada')}
-                            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow transition"
+                            onClick={() => setModalInscriptos({ abierto: true, mesa })}
+                            className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition border border-slate-200"
                           >
-                            ✓ Aceptar Mesa
+                            Ver Inscriptos
                           </button>
-                          <button
-                            onClick={() => handleCambiarEstadoMesaDocente(mesa.id, 'Rechazada')}
-                            className="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs rounded-xl border border-rose-200 transition"
-                          >
-                            ✕ Rechazar
-                          </button>
-                        </>
-                      ) : mesa.estadoDocente === 'Aceptada' ? (
-                        <button
-                          onClick={() => handleCambiarEstadoMesaDocente(mesa.id, 'Rechazada')}
-                          className="px-3 py-1.5 text-slate-400 hover:text-rose-600 text-xs font-semibold transition"
-                        >
-                          Cancelar aceptación
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => handleCambiarEstadoMesaDocente(mesa.id, 'Aceptada')}
-                          className="px-3 py-1.5 text-indigo-600 hover:text-indigo-800 text-xs font-semibold transition"
-                        >
-                          Reconsiderar y Aceptar
-                        </button>
-                      )}
-                    </div>
+
+                          {(!mesa.estadoDocente || mesa.estadoDocente === 'Pendiente') ? (
+                            <>
+                              <button
+                                onClick={() => handleCambiarEstadoMesaDocente(mesa.id, 'Aceptada')}
+                                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow transition"
+                              >
+                                ✓ Aceptar Mesa
+                              </button>
+                              <button
+                                onClick={() => handleCambiarEstadoMesaDocente(mesa.id, 'Rechazada')}
+                                className="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs rounded-xl border border-rose-200 transition"
+                              >
+                                ✕ Rechazar
+                              </button>
+                            </>
+                          ) : mesa.estadoDocente === 'Aceptada' ? (
+                            <button
+                              onClick={() => handleCambiarEstadoMesaDocente(mesa.id, 'Rechazada')}
+                              className="px-3 py-1.5 text-slate-400 hover:text-rose-600 text-xs font-semibold transition"
+                            >
+                              Cancelar aceptación
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => handleCambiarEstadoMesaDocente(mesa.id, 'Aceptada')}
+                              className="px-3 py-1.5 text-indigo-600 hover:text-indigo-800 text-xs font-semibold transition"
+                            >
+                              Reconsiderar y Aceptar
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="bg-white p-8 rounded-2xl border text-center text-slate-400 text-xs">
+                    No tenés mesas de examen asignadas por el momento.
                   </div>
-                ))}
+                )}
               </div>
 
               {/* MODAL VER INSCRIPTOS */}
               {modalInscriptos.abierto && (
                 <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-                  <div className="bg-white w-full max-w-lg rounded-2xl shadow-xl border border-slate-200 p-6 space-y-4 animate-fadeIn">
+                  <div className="bg-white w-full max-w-lg rounded-2xl shadow-xl border border-slate-200 p-6 space-y-4">
                     <div className="flex justify-between items-center border-b pb-3">
                       <div>
                         <h2 className="text-base font-bold text-slate-800">Inscriptos en Mesa de Examen</h2>
@@ -1056,7 +1371,7 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                     </div>
 
                     <div className="max-h-60 overflow-y-auto divide-y text-xs">
-                      {modalInscriptos.mesa?.inscriptos.length > 0 ? (
+                      {(modalInscriptos.mesa?.inscriptos || []).length > 0 ? (
                         modalInscriptos.mesa.inscriptos.map(i => (
                           <div key={i.id} className="py-2.5 flex justify-between items-center">
                             <div>
@@ -1090,13 +1405,15 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
               {/* Banner Encabezado */}
               <div className="bg-indigo-900 text-white p-6 rounded-2xl shadow-md mb-6 flex justify-between items-center">
                 <div>
-                  <span className="text-xs uppercase font-semibold text-indigo-300">{materiaSeleccionada.dias.join(' y ')} • {materiaSeleccionada.horario}</span>
+                  <span className="text-xs uppercase font-semibold text-indigo-300">
+                    {diasMateriaActual.join(' y ') || 'Horario asignado'} • {materiaSeleccionada.horario || 'Turno escolar'}
+                  </span>
                   <h1 className="text-2xl font-bold">{materiaSeleccionada.nombre}</h1>
                   <p className="text-xs text-indigo-200 mt-1">Curso: <strong>{materiaSeleccionada.curso}</strong> | Turno: <strong>{materiaSeleccionada.turno}</strong></p>
                 </div>
                 <div className="bg-indigo-800/60 border border-indigo-700 px-4 py-2 rounded-xl text-center">
                   <span className="block text-xs text-indigo-300">Alumnos Inscritos</span>
-                  <span className="text-xl font-bold">{alumnosActuales.length}</span>
+                  <span className="text-xl font-bold">{alumnosDeMateria.length}</span>
                 </div>
               </div>
 
@@ -1112,7 +1429,7 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                     className="w-full max-w-xs px-3 py-1.5 border rounded-lg text-xs bg-slate-50 focus:outline-none focus:border-indigo-500"
                   />
                   {filtroNombre && (
-                    <button 
+                    <button
                       onClick={() => setFiltroNombre('')}
                       className="text-xs text-slate-400 hover:text-slate-600 font-bold"
                     >
@@ -1131,8 +1448,8 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                       <option value="2° Trimestre">2° Trimestre</option>
                       <option value="3° Trimestre">3° Trimestre</option>
                     </select>
-                    <button onClick={() => mostrarNotificacion('¡Planilla de notas guardada correctamente!')} className="px-5 py-2 bg-emerald-600 text-white font-semibold text-sm rounded-lg shadow-sm hover:bg-emerald-700">
-                       Guardar Planilla
+                    <button onClick={handleGuardarPlanillaNotas} className="px-5 py-2 bg-emerald-600 text-white font-semibold text-sm rounded-lg shadow-sm hover:bg-emerald-700">
+                      Guardar Planilla
                     </button>
                   </div>
 
@@ -1152,27 +1469,28 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                       <tbody className="divide-y">
                         {alumnosActuales.length > 0 ? (
                           alumnosActuales.map(a => {
-                            const e1 = a.examen1 ?? a.nota1 ?? 0;
-                            const e2 = a.examen2 ?? a.nota2 ?? 0;
-                            const tp = a.tp ?? a.TP ?? 0;
+                            const e1 = a.examen1 ?? a.nota1 ?? '';
+                            const e2 = a.examen2 ?? a.nota2 ?? '';
+                            const tp = a.tp ?? a.TP ?? '';
+                            const prom = parseFloat(a.promedio) || 0;
 
                             return (
                               <tr key={a.id} className="hover:bg-slate-50">
                                 <td className="p-4 font-medium text-slate-800">{a.nombre}</td>
                                 <td className="p-4 text-xs text-slate-500">{a.dni}</td>
                                 <td className="p-4 text-center">
-                                  <input type="number" min="1" max="10" value={e1} onChange={(e) => handleNotaChange(a.id, 'examen1', e.target.value)} className="w-14 text-center border rounded py-1 bg-slate-50 text-xs font-semibold" />
+                                  <input type="number" min="1" max="10" step="0.5" value={e1} onChange={(e) => handleNotaChange(a.id, 'examen1', e.target.value)} className="w-14 text-center border rounded py-1 bg-slate-50 text-xs font-semibold" />
                                 </td>
                                 <td className="p-4 text-center">
-                                  <input type="number" min="1" max="10" value={e2} onChange={(e) => handleNotaChange(a.id, 'examen2', e.target.value)} className="w-14 text-center border rounded py-1 bg-slate-50 text-xs font-semibold" />
+                                  <input type="number" min="1" max="10" step="0.5" value={e2} onChange={(e) => handleNotaChange(a.id, 'examen2', e.target.value)} className="w-14 text-center border rounded py-1 bg-slate-50 text-xs font-semibold" />
                                 </td>
                                 <td className="p-4 text-center">
-                                  <input type="number" min="1" max="10" value={tp} onChange={(e) => handleNotaChange(a.id, 'tp', e.target.value)} className="w-14 text-center border rounded py-1 bg-slate-50 text-xs font-semibold" />
+                                  <input type="number" min="1" max="10" step="0.5" value={tp} onChange={(e) => handleNotaChange(a.id, 'tp', e.target.value)} className="w-14 text-center border rounded py-1 bg-slate-50 text-xs font-semibold" />
                                 </td>
-                                <td className="p-4 text-center font-bold text-slate-800">{a.promedio}</td>
+                                <td className="p-4 text-center font-bold text-slate-800">{prom}</td>
                                 <td className="p-4 text-center">
-                                  <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${a.promedio >= 6 ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}>
-                                    {a.promedio >= 6 ? 'Aprobado' : 'Desaprobado'}
+                                  <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${prom >= 6 ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}>
+                                    {prom >= 6 ? 'Aprobado' : 'Desaprobado'}
                                   </span>
                                 </td>
                               </tr>
@@ -1199,7 +1517,7 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                     <div className="p-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-xs font-medium flex items-center gap-3 shadow-sm">
                       <span className="text-lg">⚠️</span>
                       <div>
-                        <strong>Toma de asistencia inhabilitada:</strong> La materia <strong>{materiaSeleccionada.nombre}</strong> no se dicta los días <strong>{diaSeleccionado}s</strong>. Seleccioná en el menú lateral un día correspondiente ({materiaSeleccionada.dias.join(', ')}).
+                        <strong>Toma de asistencia inhabilitada:</strong> La materia <strong>{materiaSeleccionada.nombre}</strong> no se dicta los días <strong>{diaSeleccionado}s</strong>. Seleccioná en el menú lateral un día correspondiente ({diasMateriaActual.join(', ') || 'sin días asignados'}).
                       </div>
                     </div>
                   )}
@@ -1239,14 +1557,14 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                           }}
                           className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-lg shadow-sm transition"
                         >
-                           Guardar y Cerrar
+                          Guardar y Cerrar
                         </button>
                       </div>
                     )}
                   </div>
 
                   {mostrarTomaAsistencia ? (
-                    <div className="bg-white rounded-xl border shadow-sm overflow-hidden animate-fadeIn">
+                    <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
                       <table className="w-full text-left text-sm text-slate-600">
                         <thead className="bg-slate-50 border-b text-xs uppercase text-slate-500 font-semibold">
                           <tr>
@@ -1308,7 +1626,7 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                     <div className="bg-white p-10 rounded-xl border text-center text-slate-400 space-y-2">
                       <span className="text-3xl block">📋</span>
                       <p className="text-xs">
-                        {esDiaDeClase 
+                        {esDiaDeClase
                           ? <>Hacé clic en <strong>"Tomar Asistencia"</strong> para desplegar la lista de alumnos de esta materia.</>
                           : <>Seleccioná un día del sidebar en el que se dicte <strong>{materiaSeleccionada.nombre}</strong> para habilitar la toma de asistencia.</>
                         }
@@ -1327,7 +1645,7 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                         <p className="text-[11px] font-semibold text-slate-500 uppercase">Entregados</p>
                         <p className="text-xl font-bold text-emerald-600 mt-1">{totalEntregadosCount}</p>
                       </div>
-                      <span className="text-2xl p-2 bg-emerald-50 text-emerald-600 rounded-lg"></span>
+                      <span className="text-2xl p-2 bg-emerald-50 text-emerald-600 rounded-lg">📩</span>
                     </div>
 
                     <div className="bg-white p-4 rounded-xl border shadow-sm flex items-center justify-between">
@@ -1335,7 +1653,7 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                         <p className="text-[11px] font-semibold text-slate-500 uppercase">Pendientes</p>
                         <p className="text-xl font-bold text-rose-500 mt-1">{totalPendientesCount}</p>
                       </div>
-                      <span className="text-2xl p-2 bg-rose-50 text-rose-500 rounded-lg"></span>
+                      <span className="text-2xl p-2 bg-rose-50 text-rose-500 rounded-lg">⏳</span>
                     </div>
 
                     <div className="bg-white p-4 rounded-xl border shadow-sm flex items-center justify-between">
@@ -1343,7 +1661,7 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                         <p className="text-[11px] font-semibold text-slate-500 uppercase">Corregidos</p>
                         <p className="text-xl font-bold text-amber-600 mt-1">{totalCorregidosCount}</p>
                       </div>
-                      <span className="text-2xl p-2 bg-amber-50 text-amber-600 rounded-lg"></span>
+                      <span className="text-2xl p-2 bg-amber-50 text-amber-600 rounded-lg">✅</span>
                     </div>
 
                     <div className="bg-white p-4 rounded-xl border shadow-sm flex items-center justify-between">
@@ -1351,7 +1669,7 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                         <p className="text-[11px] font-semibold text-slate-500 uppercase">Cumplimiento</p>
                         <p className="text-xl font-bold text-indigo-600 mt-1">{porcentajeCumplimiento}%</p>
                       </div>
-                      <span className="text-2xl p-2 bg-indigo-50 text-indigo-600 rounded-lg"></span>
+                      <span className="text-2xl p-2 bg-indigo-50 text-indigo-600 rounded-lg">📊</span>
                     </div>
                   </div>
 
@@ -1386,7 +1704,7 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                       <input
                         id="archivoTareaInput"
                         type="file"
-                        onChange={(e) => setNuevaTarea({ ...nuevaTarea, archivo: e.target.files[0] })}
+                        onChange={(e) => setNuevaTarea({ ...nuevaTarea, archivo: e.target.files[0] || null })}
                         className="block w-full text-xs text-slate-500
                           file:mr-4 file:py-2.5 file:px-4
                           file:rounded-xl file:border-0
@@ -1396,10 +1714,10 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                           file:cursor-pointer cursor-pointer transition-all"
                       />
                     </div>
-                    
+
                     <div className="flex justify-end">
                       <button type="submit" className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm rounded-lg transition">
-                         Publicar Actividad
+                        Publicar Actividad
                       </button>
                     </div>
                   </form>
@@ -1414,7 +1732,7 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
 
                         return (
                           <div key={t.id} className="bg-white p-5 rounded-xl border shadow-sm space-y-3">
-                            <div className="flex justify-between items-start">
+                            <div className="flex justify-between items-start gap-2">
                               <h4 className="font-bold text-slate-800">{t.titulo}</h4>
                               <span className="text-[11px] text-indigo-600 font-semibold bg-indigo-50 px-2.5 py-1 rounded-full border border-indigo-100">
                                 Entrega: {t.fechaEntrega}
@@ -1423,10 +1741,24 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                             <p className="text-xs text-slate-600">{t.consigna}</p>
                             {t.archivoNombre && <span className="text-xs font-semibold text-indigo-600 block">📄 Adjunto: {t.archivoNombre}</span>}
 
-                            <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-4 text-xs font-medium">
-                              <span className="text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md">Entregaron: <strong>{entregados}/{totalAlumnosMateria}</strong></span>
-                              <span className="text-rose-700 bg-rose-50 px-2.5 py-1 rounded-md">Pendientes: <strong>{pendientes}</strong></span>
-                              <span className="text-amber-700 bg-amber-50 px-2.5 py-1 rounded-md">Corregidos: <strong>{corregidos}</strong></span>
+                            <div className="pt-2 border-t border-slate-100 flex flex-wrap justify-between items-center gap-3 text-xs font-medium">
+                              <div className="flex flex-wrap gap-3">
+                                <span className="text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md">Entregaron: <strong>{entregados}/{totalAlumnosMateria}</strong></span>
+                                <span className="text-rose-700 bg-rose-50 px-2.5 py-1 rounded-md">Pendientes: <strong>{pendientes}</strong></span>
+                                <span className="text-amber-700 bg-amber-50 px-2.5 py-1 rounded-md">Corregidos: <strong>{corregidos}</strong></span>
+                              </div>
+                              <button
+                                onClick={() => setModalCorreccion({
+                                  abierto: true,
+                                  tarea: t,
+                                  alumnoId: alumnosDeMateria[0]?.id || '',
+                                  nota: '',
+                                  devolucion: ''
+                                })}
+                                className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white font-bold rounded-lg transition"
+                              >
+                                ✏️ Corregir Entrega
+                              </button>
                             </div>
                           </div>
                         );
@@ -1437,6 +1769,61 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                       </div>
                     )}
                   </div>
+
+                  {modalCorreccion.abierto && (
+                    <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+                      <form onSubmit={handleGuardarCorreccion} className="bg-white w-full max-w-md rounded-2xl shadow-xl border border-slate-200 p-6 space-y-4">
+                        <div className="flex justify-between items-center border-b pb-3">
+                          <div>
+                            <h2 className="text-base font-bold text-slate-800">Corregir Trabajo Práctico</h2>
+                            <p className="text-xs text-slate-500">{modalCorreccion.tarea?.titulo}</p>
+                          </div>
+                          <button type="button" onClick={() => setModalCorreccion({ abierto: false, tarea: null, alumnoId: '', nota: '', devolucion: '' })} className="text-slate-400 hover:text-slate-600 font-bold">✕</button>
+                        </div>
+
+                        <div className="space-y-3">
+                          <select
+                            value={modalCorreccion.alumnoId}
+                            onChange={(e) => setModalCorreccion({ ...modalCorreccion, alumnoId: e.target.value })}
+                            className="w-full px-3 py-2 border rounded-lg text-xs bg-slate-50"
+                            required
+                          >
+                            <option value="">Seleccionar alumno *</option>
+                            {alumnosDeMateria.map(a => (
+                              <option key={a.id} value={a.id}>{a.nombre}</option>
+                            ))}
+                          </select>
+                          <input
+                            type="number"
+                            min="1"
+                            max="10"
+                            step="0.5"
+                            placeholder="Nota (1 a 10) *"
+                            value={modalCorreccion.nota}
+                            onChange={(e) => setModalCorreccion({ ...modalCorreccion, nota: e.target.value })}
+                            className="w-full px-3 py-2 border rounded-lg text-xs bg-slate-50"
+                            required
+                          />
+                          <textarea
+                            rows="3"
+                            placeholder="Devolución pedagógica para el estudiante..."
+                            value={modalCorreccion.devolucion}
+                            onChange={(e) => setModalCorreccion({ ...modalCorreccion, devolucion: e.target.value })}
+                            className="w-full px-3 py-2 border rounded-lg text-xs bg-slate-50"
+                          ></textarea>
+                        </div>
+
+                        <div className="flex justify-end gap-2 border-t pt-3">
+                          <button type="button" onClick={() => setModalCorreccion({ abierto: false, tarea: null, alumnoId: '', nota: '', devolucion: '' })} className="px-4 py-2 bg-slate-100 text-slate-700 font-bold text-xs rounded-xl">
+                            Cancelar
+                          </button>
+                          <button type="submit" className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl">
+                            Guardar Nota
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1446,16 +1833,16 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                   <div className="bg-white p-6 rounded-xl border shadow-sm space-y-2">
                     <div className="flex justify-between items-center text-xs">
                       <span className="font-bold text-slate-800 text-sm">Avance Actual de la Cátedra</span>
-                      <span className="font-extrabold text-indigo-600 text-base">{materiaSeleccionada.porcentajeProgreso}%</span>
+                      <span className="font-extrabold text-indigo-600 text-base">{materiaSeleccionada.porcentajeProgreso || 0}%</span>
                     </div>
                     <div className="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
                       <div
                         className="h-full bg-indigo-600 rounded-full transition-all duration-500"
-                        style={{ width: `${materiaSeleccionada.porcentajeProgreso}%` }}
+                        style={{ width: `${materiaSeleccionada.porcentajeProgreso || 0}%` }}
                       ></div>
                     </div>
                     <p className="text-[11px] text-slate-500">
-                      Unidades pedagógicas completadas: <strong>{materiaSeleccionada.unidadesCompletadas}</strong> de <strong>{materiaSeleccionada.unidadesTotales}</strong>
+                      Unidades pedagógicas completadas: <strong>{materiaSeleccionada.unidadesCompletadas || 0}</strong> de <strong>{materiaSeleccionada.unidadesTotales || 0}</strong>
                     </p>
                   </div>
 
@@ -1492,14 +1879,14 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                           id="archivoPlanificacionInput"
                           type="file"
                           accept=".pdf,.doc,.docx"
-                          onChange={(e) => setNuevaPlanificacion({ ...nuevaPlanificacion, archivo: e.target.files[0] })}
+                          onChange={(e) => setNuevaPlanificacion({ ...nuevaPlanificacion, archivo: e.target.files[0] || null })}
                           className="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">Ejes Temáticos y Objetivos *</label>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">Temario, Ejes Temáticos y Objetivos *</label>
                       <textarea
                         rows="4"
                         placeholder="Escribí los contenidos clave, unidades pedagógicas y metas generales de la cursada..."
@@ -1510,9 +1897,20 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                       ></textarea>
                     </div>
 
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">Bibliografía (Opcional)</label>
+                      <input
+                        type="text"
+                        placeholder="Ej: Apuntes de cátedra, documentación oficial..."
+                        value={nuevaPlanificacion.bibliografia}
+                        onChange={(e) => setNuevaPlanificacion({ ...nuevaPlanificacion, bibliografia: e.target.value })}
+                        className="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50 text-slate-800"
+                      />
+                    </div>
+
                     <div className="flex justify-end">
                       <button type="submit" className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm rounded-xl shadow transition">
-                         Guardar Planificación
+                        Guardar Planificación
                       </button>
                     </div>
                   </form>

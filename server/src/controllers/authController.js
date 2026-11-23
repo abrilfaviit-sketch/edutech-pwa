@@ -1,9 +1,10 @@
-const { supabase } = require('../../config/supabase');
+const db = require ('../db');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
-const registrar = async (req, res) => {
-  const { nombre, apellido, email, password, rol_id } = req.body;
+// Registrar usuario
+exports.registrar = async (req, res) => {
+  const { nombre, apellido, email, password, rol } = req.body;
 
   try {
     const { data: existe } = await supabase
@@ -18,11 +19,11 @@ const registrar = async (req, res) => {
 
     const passwordHash = await bcrypt.hash(password, 10);
 
-    const { data: nuevoUsuario, error } = await supabase
-      .from('usuarios')
-      .insert([{ nombre, apellido, email, password_hash: passwordHash, rol_id }])
-      .select('id, nombre, apellido, email, rol_id')
-      .single();
+    const query = `
+      INSERT INTO usuarios (nombre, apellido, email, password_hash, rol)
+      VALUES ($1, $2, $3, $4, $5) RETURNING id, nombre, apellido, email, rol;
+    `;
+    const nuevoUsuario = await db.query(query, [nombre, apellido, email, passwordHash, rol]);
 
     if (error) throw error;
 
@@ -61,8 +62,8 @@ const login = async (req, res) => {
     if (!passwordValida) return res.status(401).json({ error: 'Contraseña incorrecta' });
 
     const token = jwt.sign(
-      { id: usuarioEncontrado.id, rol_id: usuarioEncontrado.rol_id },
-      process.env.JWT_SECRET,
+      { id: usuarioEncontrado.id, rol: usuarioEncontrado.rol },
+      process.env.JWT_SECRET || 'secreto_super_seguro',
       { expiresIn: '12h' }
     );
 
@@ -74,7 +75,7 @@ const login = async (req, res) => {
         nombre: usuarioEncontrado.nombre,
         apellido: usuarioEncontrado.apellido,
         email: usuarioEncontrado.email,
-        rol_id: usuarioEncontrado.rol_id
+        rol: usuarioEncontrado.rol
       }
     });
   } catch (error) {
