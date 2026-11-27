@@ -453,63 +453,63 @@ export default function AlumnoDashboard({ usuario, onLogout, onCerrarSesion }) {
                   onClick={() => setActiveTab('inicio')}
                   className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'inicio' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
                 >
-                  🏠 Inicio
+                  ◎ Inicio
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('misDatos')}
                   className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'misDatos' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
                 >
-                  👤 Mis Datos
+                   ◎  Mis Datos
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('materias')}
                   className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'materias' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
                 >
-                  📘 Materias
+                  ◎ Materias
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('tareas')}
                   className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'tareas' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
                 >
-                  📚 Tareas y Trabajos
+                  ◎ Tareas y Trabajos
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('faltas')}
                   className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'faltas' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
                 >
-                  📅 Faltas
+                  ◎ Faltas
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('material')}
                   className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'material' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
                 >
-                  📂 Material de Estudio
+                  ◎ Material de Estudio
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('profesores')}
                   className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'profesores' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
                 >
-                  👨‍🏫 Profesores
+                  ◎ Profesores
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('mesasExamen')}
                   className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'mesasExamen' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
                 >
-                  🎓 Mesas de Examen
+                  ◎ Mesas de Examen
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('recordAcademico')}
                   className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'recordAcademico' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
                 >
-                  📊 Récord Académico
+                  ◎ Récord Académico
                 </button>
               </nav>
             </div>
@@ -727,7 +727,7 @@ export default function AlumnoDashboard({ usuario, onLogout, onCerrarSesion }) {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
                       <div className="flex items-center gap-2 text-slate-800 font-bold border-b border-slate-100 pb-3">
-                        <span className="text-indigo-600 text-lg">👤</span>
+                        <span className="text-indigo-600 text-lg"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
                         <h2>Datos Personales</h2>
                       </div>
 
@@ -753,7 +753,7 @@ export default function AlumnoDashboard({ usuario, onLogout, onCerrarSesion }) {
 
                     <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
                       <div className="flex items-center gap-2 text-slate-800 font-bold border-b border-slate-100 pb-3">
-                        <span className="text-indigo-600 text-lg">🏫</span>
+                        <span className="text-indigo-600 text-lg"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg></span>
                         <h2>Datos de la Escuela</h2>
                       </div>
 

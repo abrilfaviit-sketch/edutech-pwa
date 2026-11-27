@@ -729,9 +729,8 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                           setMostrarTomaAsistencia(false);
                         }
                       }}
-                      className={`py-1 text-[10px] font-bold rounded transition ${
-                        diaSeleccionado === dia ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'
-                      }`}
+                      className={`py-1 text-[10px] font-bold rounded transition ${diaSeleccionado === dia ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                        }`}
                     >
                       {dia.substring(0, 3)}
                     </button>
@@ -768,45 +767,52 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
               <nav className="space-y-1">
                 <button
                   onClick={() => setActiveTab('inicio')}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'inicio' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
+                  className={`w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'inicio' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
                 >
-                  🏠 Inicio
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>
+                  <span>Inicio</span>
                 </button>
                 <button
                   onClick={() => setActiveTab('misDatos')}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'misDatos' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
+                  className={`w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'misDatos' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
                 >
-                  👤 Mis Datos
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
+                  <span>Mis Datos</span>
                 </button>
                 <button
                   onClick={() => handleTabChange('notas')}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'notas' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
+                  className={`w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'notas' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
                 >
-                  📝 Calificaciones
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M10 17l5-5" /><path d="M13 18h4" /></svg>
+                  <span>Calificaciones</span>
                 </button>
                 <button
                   onClick={() => handleTabChange('asistencia')}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'asistencia' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
+                  className={`w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'asistencia' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
                 >
-                  📅 Asistencia
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" /><path d="M16 2v4" /><path d="M8 2v4" /><path d="M3 10h18" /><path d="m9 16 2 2 4-4" /></svg>
+                  <span>Asistencia</span>
                 </button>
                 <button
                   onClick={() => handleTabChange('tareas')}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'tareas' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
+                  className={`w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'tareas' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
                 >
-                  📚 Tareas y Trabajos
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg>
+                  <span>Tareas y Trabajos</span>
                 </button>
                 <button
                   onClick={() => handleTabChange('planificacion')}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'planificacion' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
+                  className={`w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'planificacion' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
                 >
-                  📌 Planificación Docente
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" /><path d="M16 2v4" /><path d="M8 2v4" /><path d="M3 10h18" /><path d="M8 14h.01" /><path d="M12 14h.01" /><path d="M16 14h.01" /><path d="M8 18h.01" /><path d="M12 18h.01" /><path d="M16 18h.01" /></svg>
+                  <span>Planificación Docente</span>
                 </button>
                 <button
                   onClick={() => setActiveTab('mesasExamen')}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'mesasExamen' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
+                  className={`w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'mesasExamen' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800'}`}
                 >
-                  🎓 Mesas de Examen
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" /><path d="M22 10v6" /><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" /></svg>
+                  <span>Mesas de Examen</span>
                 </button>
               </nav>
             </div>
@@ -913,13 +919,12 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
 
                           <div className="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
                             <div
-                              className={`h-full rounded-full transition-all duration-700 ${
-                                progreso >= 60
-                                  ? 'bg-gradient-to-r from-indigo-500 to-emerald-500'
-                                  : progreso >= 40
+                              className={`h-full rounded-full transition-all duration-700 ${progreso >= 60
+                                ? 'bg-gradient-to-r from-indigo-500 to-emerald-500'
+                                : progreso >= 40
                                   ? 'bg-gradient-to-r from-amber-400 to-indigo-500'
                                   : 'bg-gradient-to-r from-rose-400 to-amber-400'
-                              }`}
+                                }`}
                               style={{ width: `${progreso}%` }}
                             ></div>
                           </div>
@@ -964,23 +969,21 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                       return (
                         <div
                           key={alerta.id}
-                          className={`p-4 rounded-xl border flex flex-col justify-between space-y-2 transition ${
-                            esCritico
-                              ? 'bg-rose-50/50 border-rose-200 hover:border-rose-300'
-                              : esAdvertencia
+                          className={`p-4 rounded-xl border flex flex-col justify-between space-y-2 transition ${esCritico
+                            ? 'bg-rose-50/50 border-rose-200 hover:border-rose-300'
+                            : esAdvertencia
                               ? 'bg-amber-50/50 border-amber-200 hover:border-amber-300'
                               : 'bg-indigo-50/50 border-indigo-200 hover:border-indigo-300'
-                          }`}
+                            }`}
                         >
                           <div className="space-y-1">
                             <div className="flex items-center justify-between gap-2">
-                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
-                                esCritico
-                                  ? 'bg-rose-100 text-rose-800 border-rose-300'
-                                  : esAdvertencia
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${esCritico
+                                ? 'bg-rose-100 text-rose-800 border-rose-300'
+                                : esAdvertencia
                                   ? 'bg-amber-100 text-amber-800 border-amber-300'
                                   : 'bg-indigo-100 text-indigo-800 border-indigo-300'
-                              }`}>
+                                }`}>
                                 {alerta.materia}
                               </span>
                               <span className="text-[10px] text-slate-400 font-medium">{alerta.fecha}</span>
@@ -998,9 +1001,8 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                                 else if (alerta.tipo === 'entrega') handleTabChange('tareas');
                                 else setActiveTab('mesasExamen');
                               }}
-                              className={`text-[11px] font-bold hover:underline ${
-                                esCritico ? 'text-rose-700' : esAdvertencia ? 'text-amber-700' : 'text-indigo-700'
-                              }`}
+                              className={`text-[11px] font-bold hover:underline ${esCritico ? 'text-rose-700' : esAdvertencia ? 'text-amber-700' : 'text-indigo-700'
+                                }`}
                             >
                               Ver detalle →
                             </button>
@@ -1268,32 +1270,29 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                             <h3 className="text-base font-bold text-slate-800">{mesa.materiaNombre}</h3>
                             <span className="text-[11px] text-slate-500 font-medium">({mesa.curso})</span>
 
-                            <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
-                              mesa.tipo === 'Regular'
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : mesa.tipo === 'Previa'
+                            <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${mesa.tipo === 'Regular'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : mesa.tipo === 'Previa'
                                 ? 'bg-amber-50 text-amber-700 border-amber-200'
                                 : 'bg-rose-50 text-rose-700 border-rose-200'
-                            }`}>
+                              }`}>
                               {mesa.tipo}
                             </span>
 
-                            <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
-                              mesa.estadoInscripcion === 'Abierta'
-                                ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                                : 'bg-slate-100 text-slate-600 border-slate-200'
-                            }`}>
+                            <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${mesa.estadoInscripcion === 'Abierta'
+                              ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                              }`}>
                               Inscripción {mesa.estadoInscripcion || 'Abierta'}
                             </span>
 
                             {/* BADGE DE ESTADO DOCENTE */}
-                            <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
-                              mesa.estadoDocente === 'Aceptada'
-                                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                                : mesa.estadoDocente === 'Rechazada'
+                            <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${mesa.estadoDocente === 'Aceptada'
+                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                              : mesa.estadoDocente === 'Rechazada'
                                 ? 'bg-rose-100 text-rose-800 border-rose-300'
                                 : 'bg-amber-100 text-amber-800 border-amber-300'
-                            }`}>
+                              }`}>
                               Docente: {mesa.estadoDocente || 'Pendiente'}
                             </span>
                           </div>
@@ -1534,11 +1533,10 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                       <button
                         disabled={!esDiaDeClase}
                         onClick={() => setMostrarTomaAsistencia(true)}
-                        className={`px-6 py-2.5 text-white font-bold text-sm rounded-xl shadow-md transition transform flex items-center gap-2 ${
-                          !esDiaDeClase
-                            ? 'bg-slate-300 cursor-not-allowed shadow-none'
-                            : 'bg-indigo-600 hover:bg-indigo-700 active:scale-95'
-                        }`}
+                        className={`px-6 py-2.5 text-white font-bold text-sm rounded-xl shadow-md transition transform flex items-center gap-2 ${!esDiaDeClase
+                          ? 'bg-slate-300 cursor-not-allowed shadow-none'
+                          : 'bg-indigo-600 hover:bg-indigo-700 active:scale-95'
+                          }`}
                       >
                         📋 Tomar Asistencia
                       </button>
@@ -1584,26 +1582,24 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                                       <button
                                         disabled={!esDiaDeClase}
                                         onClick={() => handleAsistenciaChange(a.id, 'Presente')}
-                                        className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition border ${
-                                          !esDiaDeClase
-                                            ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
-                                            : estado === 'Presente'
+                                        className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition border ${!esDiaDeClase
+                                          ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
+                                          : estado === 'Presente'
                                             ? 'bg-emerald-600 text-white border-emerald-600 shadow'
                                             : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                                        }`}
+                                          }`}
                                       >
                                         ✓ Presente
                                       </button>
                                       <button
                                         disabled={!esDiaDeClase}
                                         onClick={() => handleAsistenciaChange(a.id, 'Ausente')}
-                                        className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition border ${
-                                          !esDiaDeClase
-                                            ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
-                                            : estado === 'Ausente'
+                                        className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition border ${!esDiaDeClase
+                                          ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
+                                          : estado === 'Ausente'
                                             ? 'bg-red-600 text-white border-red-600 shadow'
                                             : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                                        }`}
+                                          }`}
                                       >
                                         ✕ Ausente
                                       </button>
@@ -1924,11 +1920,10 @@ export default function ProfesorDashboard({ usuario, onLogout, alumnos = [], set
                             <div className="space-y-1 flex-1">
                               <div className="flex items-center gap-2">
                                 <span className="font-bold text-slate-800 text-sm">{p.periodo}</span>
-                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                                  p.estado === 'Aprobado'
-                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                    : 'bg-amber-50 text-amber-700 border-amber-200'
-                                }`}>
+                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${p.estado === 'Aprobado'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : 'bg-amber-50 text-amber-700 border-amber-200'
+                                  }`}>
                                   {p.estado === 'Aprobado' ? '✓ Aprobada' : '⏳ En Revisión'}
                                 </span>
                               </div>

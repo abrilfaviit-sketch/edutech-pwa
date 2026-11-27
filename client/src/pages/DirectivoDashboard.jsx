@@ -670,7 +670,7 @@ export default function DirectivoDashboard({ usuario, onLogout, onCerrarSesion, 
                     activeTab === 'inicio' ? 'bg-indigo-600 text-white shadow-md' : 'hover:bg-slate-800 text-slate-300'
                   }`}
                 >
-                  <BookOpen size={16} /> Dashboard
+                  <BookOpen size={16} /> Inicio
                 </button>
                 <button
                   type="button"
@@ -706,7 +706,7 @@ export default function DirectivoDashboard({ usuario, onLogout, onCerrarSesion, 
                     activeTab === 'planificaciones' ? 'bg-indigo-600 text-white shadow-md' : 'hover:bg-slate-800 text-slate-300'
                   }`}
                 >
-                  📌 Planificación Docente
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/></svg>  Planificación Docente
                 </button>
                 <button
                   type="button"
@@ -715,7 +715,7 @@ export default function DirectivoDashboard({ usuario, onLogout, onCerrarSesion, 
                     activeTab === 'divisiones' ? 'bg-indigo-600 text-white shadow-md' : 'hover:bg-slate-800 text-slate-300'
                   }`}
                 >
-                  🗂️ Gestión Curricular
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>  Gestión Curricular
                 </button>
                 <button
                   type="button"
@@ -817,7 +817,7 @@ export default function DirectivoDashboard({ usuario, onLogout, onCerrarSesion, 
                     {/* Profesores Habilitados */}
                     <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
                       <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-                        <h3 className="font-bold text-slate-800 text-sm">👨‍🏫 Profesores Habilitados</h3>
+                        <h3 className="font-bold text-slate-800 text-sm">◉ Profesores Habilitados</h3>
                         <button type="button" onClick={() => setActiveTab('profesores')} className="text-xs font-bold text-indigo-600 hover:underline cursor-pointer">
                           Ver todos
                         </button>
@@ -843,7 +843,7 @@ export default function DirectivoDashboard({ usuario, onLogout, onCerrarSesion, 
 
                     {/* Acceso de Padres */}
                     <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-                      <h3 className="font-bold text-slate-800 text-sm border-b border-slate-100 pb-3">👪 Acceso de Padres</h3>
+                      <h3 className="font-bold text-slate-800 text-sm border-b border-slate-100 pb-3">◉ Acceso de Padres</h3>
                       <div className="space-y-3 text-xs">
                         <div className="flex justify-between items-center p-2.5 bg-slate-50 rounded-xl">
                           <span className="text-slate-600">Padres que consultaron</span>
@@ -864,7 +864,7 @@ export default function DirectivoDashboard({ usuario, onLogout, onCerrarSesion, 
 
                     {/* Últimas Notas Subidas */}
                     <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-                      <h3 className="font-bold text-slate-800 text-sm border-b border-slate-100 pb-3">📝 Últimas Notas Subidas</h3>
+                      <h3 className="font-bold text-slate-800 text-sm border-b border-slate-100 pb-3"> ◉ Últimas Notas Subidas</h3>
                       <div className="space-y-2.5">
                         {ultimasNotas.length > 0 ? (
                           ultimasNotas.slice(0, 4).map((n, idx) => (
@@ -898,7 +898,7 @@ export default function DirectivoDashboard({ usuario, onLogout, onCerrarSesion, 
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-                      <h2 className="font-bold text-slate-800 border-b border-slate-100 pb-3">👤 Datos del Directivo</h2>
+                      <h2 className="font-bold text-slate-800 border-b border-slate-100 pb-3"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>  Datos del Directivo</h2>
                       <div className="space-y-3 text-xs">
                         <div className="flex justify-between py-1 border-b border-slate-50">
                           <span className="text-slate-500">Nombre completo</span>
@@ -916,7 +916,7 @@ export default function DirectivoDashboard({ usuario, onLogout, onCerrarSesion, 
                     </div>
 
                     <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-                      <h2 className="font-bold text-slate-800 border-b border-slate-100 pb-3">🏫 Datos de la Escuela</h2>
+                      <h2 className="font-bold text-slate-800 border-b border-slate-100 pb-3"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg>  Datos de la Escuela</h2>
                       <div className="space-y-3 text-xs">
                         <div className="flex justify-between py-1 border-b border-slate-50">
                           <span className="text-slate-500">Institución</span>

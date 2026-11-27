@@ -129,7 +129,7 @@ const entregarTarea = async (req, res) => {
       return res.status(400).json({ error: 'El ID de la tarea y el archivo son obligatorios.' });
     }
 
-    // 1. Subir archivo a Supabase Storage (Bucket: 'archivos')
+    //  Subir archivo a Supabase Storage (Bucket: 'archivos')
     const fileName = `entregas/alumno_${alumnoId}_tarea_${tareaId}_${Date.now()}_${archivo.originalname}`;
     const { error: uploadError } = await supabase.storage
       .from('archivos')
@@ -137,11 +137,11 @@ const entregarTarea = async (req, res) => {
 
     if (uploadError) throw uploadError;
 
-    // 2. Obtener la URL pública del archivo subido
+    //  Obtener la URL pública del archivo subido
     const { data: publicUrlData } = supabase.storage.from('archivos').getPublicUrl(fileName);
     const archivoUrl = publicUrlData.publicUrl;
 
-    // 3. Guardar en la base de datos
+    //  Guardar en la base de datos
     const { data, error } = await supabase
       .from('entregas_tareas')
       .upsert(

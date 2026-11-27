@@ -1,10 +1,10 @@
 // Middleware para restringir el acceso según roles específicos
 const permitirRoles = (...rolesPermitidos) => {
   return (req, res, next) => {
-    // 1. Extraer el rol del token ('rol_id' o 'rol')
+    //  Extraer el rol del token ('rol_id' o 'rol')
     const rolUsuario = req.usuario?.rol_id ?? req.usuario?.rol;
 
-    // 2. Verificar que exista información de rol en el usuario
+    //  Verificar que exista información de rol en el usuario
     if (!req.usuario || rolUsuario === undefined || rolUsuario === null) {
       return res.status(401).json({ 
         exito: false, 
@@ -12,10 +12,10 @@ const permitirRoles = (...rolesPermitidos) => {
       });
     }
 
-    // 3. Normalizar array de roles permitidos y comparar números y strings
+    //  Normalizar array de roles permitidos y comparar números y strings
     const rolesNormalizados = rolesPermitidos.flatMap(r => [r, String(r), Number(r)].filter(v => !isNaN(v) || typeof v === 'string'));
 
-    // 4. Comprobar si el rol del usuario está dentro de los autorizados
+    //  Comprobar si el rol del usuario está dentro de los autorizados
     const tienePermiso = rolesNormalizados.includes(rolUsuario);
 
     if (!tienePermiso) {
@@ -25,7 +25,7 @@ const permitirRoles = (...rolesPermitidos) => {
       });
     }
 
-    // 5. Si tiene permiso, continuar
+    // Si tiene permiso, continuar
     next();
   };
 };
