@@ -45,20 +45,21 @@ export default function Login({ onLoginSuccess }) {
       console.log("🔍 Rol en la BD:", rolBD, "| Rol seleccionado en el login:", rolSolapa);
       
 
-      //Mapeo de validación por perfil de la Base de Datos
-      const esDirectivoBD = (rolBD === '4' || rolBD === 'directivo' || rolBD === 'directora');
-      const esPreceptorBD = (rolBD === '2' || rolBD === 'preceptor');
-      const esProfesorBD = (rolBD === '3' || rolBD === 'profesor'); // 3 ES PROFESOR
-      const esAlumnoBD = (rolBD === '1' || rolBD === 'alumno');   // 1 ES ALUMNO
+      // Mapeo corregido según la tabla roles de la BD (1: Estudiante, 2: Docente, 3: Preceptor, 4: Director)
+      const esDirectivoBD = ['4', 'director', 'directivo', 'directora'].includes(rolBD);
+      const esProfesorBD  = ['3', 'docente', 'profesor'].includes(rolBD);
+      const esPreceptorBD = ['2', 'preceptor'].includes(rolBD);
+      const esAlumnoBD    = ['1', 'estudiante', 'alumno'].includes(rolBD);
+
       let esRolValido = false;
 
-      if (rolSolapa === 'directora' || rolSolapa === 'directivo') {
+      if (rolSolapa === 'directora' || rolSolapa === 'directivo' || rolSolapa === 'director') {
         esRolValido = esDirectivoBD;
       } else if (rolSolapa === 'preceptor') {
         esRolValido = esPreceptorBD;
-      } else if (rolSolapa === 'profesor') {
+      } else if (rolSolapa === 'profesor' || rolSolapa === 'docente') {
         esRolValido = esProfesorBD;
-      } else if (rolSolapa === 'alumno') {
+      } else if (rolSolapa === 'alumno' || rolSolapa === 'estudiante') {
         esRolValido = esAlumnoBD;
       }
 
@@ -72,10 +73,11 @@ export default function Login({ onLoginSuccess }) {
         return;
       }
 
-      // Guardar el token y la sesión
+      // Guardar el token y la sesión (conservando rol_id y el rol de solapa que espera el Frontend)
       const usuarioFinal = {
         ...usuario,
-        rol: rolBD || rolSolapa
+        rol: rolSolapa,
+        rol_bd: rolBD
       };
 
       localStorage.setItem('token', token);

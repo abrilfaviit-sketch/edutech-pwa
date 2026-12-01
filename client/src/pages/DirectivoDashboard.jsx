@@ -266,19 +266,11 @@ export default function DirectivoDashboard({ usuario, onLogout, onCerrarSesion, 
     e.preventDefault();
     const nombreLimpio = nuevaMatricula.nombre.trim();
     const dniLimpio = nuevaMatricula.dni.trim();
+    const emailLimpio = nuevaMatricula.email.trim().toLowerCase();
     const cursoLimpio = nuevaMatricula.curso.trim();
 
-    if (!nombreLimpio || !dniLimpio || !cursoLimpio) {
-      mostrarNotificacion('Completá nombre, DNI y curso para matricular al alumno.');
-      return;
-    }
-
-    const yaMatriculado = alumnos.some(
-      a => String(a.dni).trim() === dniLimpio && a.curso === cursoLimpio
-    );
-
-    if (yaMatriculado) {
-      mostrarNotificacion('Alumno ya matriculado al curso.');
+    if (!nombreLimpio || !dniLimpio || !emailLimpio || !cursoLimpio) {
+      mostrarNotificacion('Completá nombre, DNI, email y curso para matricular al alumno.');
       return;
     }
 
@@ -286,7 +278,7 @@ export default function DirectivoDashboard({ usuario, onLogout, onCerrarSesion, 
       id: Date.now(),
       nombre: nombreLimpio,
       dni: dniLimpio,
-      email: nuevaMatricula.email.trim(),
+      email: emailLimpio,
       curso: cursoLimpio,
       promedio: 0,
       faltasTotales: 0,
@@ -965,10 +957,11 @@ export default function DirectivoDashboard({ usuario, onLogout, onCerrarSesion, 
                       />
                       <input
                         type="email"
-                        placeholder="Email institucional"
+                        placeholder="Email institucional *"
                         value={nuevaMatricula.email}
                         onChange={(e) => setNuevaMatricula({ ...nuevaMatricula, email: e.target.value })}
                         className="px-3 py-2 border rounded-lg text-xs bg-slate-50"
+                        required
                       />
                       <select
                         value={nuevaMatricula.curso}

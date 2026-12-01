@@ -26,7 +26,10 @@ export default function AlumnoDashboard({ usuario, onLogout, onCerrarSesion }) {
     }
   };
 
-  const datosUsuario = usuario || leerStorage('usuario', null) || {};
+  const [perfilAlumno, setPerfilAlumno] = useState(null);
+
+  const datosUsuario = perfilAlumno || usuario || leerStorage('usuarioSesion', null) || {};
+
 
   //estados principales
   const [materias, setMaterias] = useState([]);
@@ -95,31 +98,21 @@ export default function AlumnoDashboard({ usuario, onLogout, onCerrarSesion }) {
   const cargarDatosDashboard = useCallback(async () => {
     try {
       setCargando(true);
-      const [resDashboard, resMaterias, resTareas] = await Promise.allSettled([
-        api.get('/alumno/dashboard-completo'),
-        api.get('/materias'),
-        api.get('/tareas')
-      ]);
+      const resDashboard = await api.get('/alumno/dashboard-completo');
+      const dataDash = resDashboard?.data || {};
 
-      const dataDash = resDashboard.status === 'fulfilled' ? resDashboard.value?.data : null;
-      const listaMaterias = dataDash?.materias || (resMaterias.status === 'fulfilled' ? resMaterias.value?.data : []) || [];
-      const listaTareas = dataDash?.tareas || (resTareas.status === 'fulfilled' ? resTareas.value?.data : []) || [];
-
-      if (
-        resDashboard.status === 'rejected' &&
-        resMaterias.status === 'rejected' &&
-        resTareas.status === 'rejected'
-      ) {
-        throw new Error('Sin conexión con el servidor');
+      if (dataDash.perfil) {
+        setPerfilAlumno(dataDash.perfil);
       }
 
       const dataCompleta = {
-        materias: listaMaterias,
-        tareas: listaTareas,
-        calificaciones: dataDash?.calificaciones || [],
-        inasistencias: dataDash?.inasistencias || [],
-        materialEstudio: dataDash?.materialEstudio || [],
-        mesasExamen: dataDash?.mesasExamen || []
+        perfil: dataDash.perfil || null,
+        materias: dataDash.materias || [],
+        tareas: dataDash.tareas || [],
+        calificaciones: dataDash.calificaciones || [],
+        inasistencias: dataDash.inasistencias || [],
+        materialEstudio: dataDash.materialEstudio || [],
+        mesasExamen: dataDash.mesasExamen || []
       };
 
       setMaterias(dataCompleta.materias);
@@ -133,6 +126,7 @@ export default function AlumnoDashboard({ usuario, onLogout, onCerrarSesion }) {
     } catch {
       const cache = leerStorage(STORAGE_CACHE_KEY, null);
       if (cache) {
+        if (cache.perfil) setPerfilAlumno(cache.perfil);
         setMaterias(cache.materias || []);
         setTareas(cache.tareas || []);
         setCalificaciones(cache.calificaciones || []);

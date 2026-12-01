@@ -9,6 +9,7 @@ const asistenciasRoutes = require('./routes/asistenciasRoutes');
 const notasRoutes = require('./routes/notasRoutes');
 const preceptorRoutes = require('./routes/preceptorRoutes');
 const profesorRoutes = require('./routes/profesorRoutes');
+const directivoRoutes = require('./routes/directivoRoutes');
 
 const app = express();
 
@@ -23,10 +24,12 @@ app.use(express.json());
 // Conecta endpoints
 app.use('/api/auth', authRoutes);
 app.use('/api/alumnos', alumnoRoutes);
+app.use('/api/alumno', alumnoRoutes);
 app.use('/api/asistencias', asistenciasRoutes);
 app.use('/api/notas', notasRoutes);
 app.use('/api/preceptor', preceptorRoutes);
 app.use('/api/profesor', profesorRoutes);
+app.use('/api/directivo', directivoRoutes);
 
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {
